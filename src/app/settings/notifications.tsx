@@ -7,6 +7,7 @@ import { SettingsAction } from '@/components/SettingsAction';
 import { getNotificationPreferences, setNotificationPreference, type NotificationCategory } from '@/features/clips/api';
 import { enablePushNotifications, pushPermissionStatus } from '@/features/notifications/push';
 import { dailyReminderEnabled, setDailyReminderEnabled } from '@/features/notifications/dailyReminder';
+import { setAutoplayEnabled, useAutoplaySetting } from '@/features/playback/autoplay';
 import { colors, space } from '@/theme/tokens';
 
 const categories: { value: NotificationCategory; label: string; note: string }[] = [
@@ -26,6 +27,7 @@ export default function NotificationSettingsScreen() {
   const queryClient = useQueryClient();
   const [reminder, setReminder] = useState<boolean>();
   useEffect(() => { void dailyReminderEnabled().then(setReminder); }, []);
+  const autoplay = useAutoplaySetting();
   const toggleReminder = (value: boolean) => {
     setReminder(value);
     void setDailyReminderEnabled(value);
@@ -88,6 +90,14 @@ export default function NotificationSettingsScreen() {
         </View>
         <Switch accessibilityLabel="Daily reminder" disabled={reminder === undefined || status !== 'granted'}
           value={Boolean(reminder) && status === 'granted'} onValueChange={toggleReminder} />
+      </View>
+      <Text style={styles.section}>Playback</Text>
+      <View style={styles.row}>
+        <View style={styles.copy}>
+          <Text style={styles.label}>Autoplay in Threads</Text>
+          <Text style={styles.rowNote}>Visible moments play silently. Off: tap a moment to play it.</Text>
+        </View>
+        <Switch accessibilityLabel="Autoplay in Threads" value={autoplay} onValueChange={setAutoplayEnabled} />
       </View>
       <Text style={styles.section}>Notify me about</Text>
       {preferences.isError ? <Text style={styles.note}>Couldn’t load your choices. Pull back and try again.</Text> : categories.map((category) => (

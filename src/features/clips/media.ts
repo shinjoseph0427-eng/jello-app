@@ -4,6 +4,8 @@ import { requireOptionalNativeModule } from 'expo';
 // introduced 3-second clips; older dev builds get a clear "update" message instead of a crash.
 
 export const CLIP_MAX_MS = 3000;
+/** Loop source length: played forward then reversed, it stays within CLIP_MAX_MS. */
+export const LOOP_SOURCE_MS = 1500;
 
 export type PreparedClip = { uri: string; durationMs: number; width: number; height: number; bytes: number };
 export type ClipPoster = { uri: string; width: number; height: number; bytes: number };
@@ -14,6 +16,7 @@ type JelloMediaModule = {
   isAvailable(): boolean;
   trimClip(uri: string, maxDurationMs: number, muted: boolean): Promise<PreparedClip>;
   posterFrame(uri: string): Promise<ClipPoster>;
+  makeLoop?(uri: string, sourceMs: number): Promise<PreparedClip>;
   composeRewind(clips: RewindClip[], options: RewindOptions): Promise<{ uri: string; durationMs: number }>;
 };
 
@@ -36,3 +39,11 @@ function module() {
 export const prepareClip = (uri: string, muted = false) => module().trimClip(uri, CLIP_MAX_MS, muted);
 export const clipPoster = (uri: string) => module().posterFrame(uri);
 export const composeRewind = (clips: RewindClip[], options: RewindOptions) => module().composeRewind(clips, options);
+
+export const loopAvailable = () => typeof native?.makeLoop === 'function';
+/** Builds a silent forward-then-reverse clip on device. The file holds the real reversed frames. */
+export function makeLoop(uri: string) {
+  const media = module();
+  if (!media.makeLoop) throw new ClipMediaUnavailableError();
+  return media.makeLoop(uri, LOOP_SOURCE_MS);
+}

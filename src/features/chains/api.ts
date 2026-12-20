@@ -4,16 +4,28 @@ import type { ClipPaths } from '@/features/clips/api';
 import type { ChainPromptKey } from './prompts';
 
 export type ChainParticipant = { user_id: string; display_name: string; avatar_path: string | null; state: 'invited' | 'accepted' | 'contributed' | 'declined' | 'expired'; invited_by: string | null };
-export type ChainContribution = { id: string; owner_id: string; display_name: string; position: number; storage_path: string; poster_path: string; duration_ms: number; width: number; height: number; exportable: boolean; created_at: string; video_url?: string; poster_url?: string };
+export type ChainReaction = 'heart' | 'laugh' | 'fire';
+export type ChainContribution = {
+  id: string; owner_id: string; display_name: string; avatar_path: string | null; position: number; storage_path: string; poster_path: string;
+  duration_ms: number; width: number; height: number; capture_mode: 'video' | 'loop';
+  /** Owner's consent for saved/shared videos; `exportable` is that consent from your point of view. */
+  export_allowed: boolean; exportable: boolean; created_at: string;
+  reactions: { heart: number; laugh: number; fire: number; mine: ChainReaction | null };
+  video_url?: string; poster_url?: string;
+};
 export type Chain = {
   id: string; creator_id: string; creator_name: string; prompt_key: ChainPromptKey; title: string; instruction: string;
   target_count: number; status: 'active' | 'completed' | 'ended'; turn_status: 'waiting' | 'ready_to_pass' | 'declined' | 'expired' | 'completed';
   current_participant_id: string | null; current_participant_name: string | null; turn_expires_at: string | null;
   created_at: string; completed_at: string | null; participants: ChainParticipant[]; contributions: ChainContribution[];
-  /** Mystery: before the reveal, contributions/participants only contain you. */
-  revealed: boolean; contribution_count: number; my_position: number | null; is_last_contributor: boolean; passed_by_name: string | null;
+  /** Open Thread: true once you accepted your place. Until then no clips are returned. */
+  can_view: boolean; contribution_count: number; my_position: number | null; is_last_contributor: boolean; passed_by_name: string | null;
 };
-export type ChainSummary = { id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null; contribution_count: number; cover_path: string | null; updated_at: string; cover_url?: string; cover_video_url?: string };
+export type ChainSummary = {
+  id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null;
+  contribution_count: number; target_count: number; cover_path: string | null; cover_mode: 'video' | 'loop' | null;
+  created_at: string; updated_at: string; cover_url?: string; cover_video_url?: string;
+};
 export type ChainInvite = { chain_id: string; chain_title: string; prompt_key: ChainPromptKey; instruction: string; inviter_name: string; expires_at: string };
 
 function client() { if (!supabase) throw new Error('Supabase is not configured.'); return supabase; }
@@ -26,8 +38,14 @@ async function rpc<T>(name: string, args?: Record<string, unknown>) {
 export const createChain = (prompt: ChainPromptKey, title: string, instruction: string, targetCount = 5) =>
   rpc<string>('create_chain', { prompt, chain_title: title, recording_instruction: instruction, desired_count: targetCount });
 
-export const contributeChain = (paths: ClipPaths, chainId: string, exportAllowed = true) =>
-  rpc<string>('contribute_chain', { target_chain: chainId, ...paths, allow_export: exportAllowed });
+export const contributeChain = (paths: ClipPaths, chainId: string, exportAllowed = true, captureMode: 'video' | 'loop' = 'video') =>
+  rpc<string>('contribute_chain', { target_chain: chainId, ...paths, allow_export: exportAllowed, capture_mode: captureMode })
+    .then((value) => { wakeNotificationWorker(); return value; });
+export const acceptChainTurn = (chainId: string) => rpc<void>('accept_chain_turn', { target_chain: chainId });
+export const reactToChainClip = (contributionId: string, reaction: ChainReaction | null) =>
+  rpc<void>('react_chain_contribution', { target_contribution: contributionId, reaction });
+export const setChainExportConsent = (contributionId: string, allowed: boolean) =>
+  rpc<void>('set_chain_export_consent', { target_contribution: contributionId, allowed });
 export const passChain = (chainId: string, userId: string) => rpc<void>('pass_chain', { target_chain: chainId, next_user: userId }).then((value) => { wakeNotificationWorker(); return value; });
 export const declineChain = (chainId: string) => rpc<void>('decline_chain', { target_chain: chainId });
 export const finishChain = (chainId: string) => rpc<void>('finish_chain', { target_chain: chainId }).then((value) => { wakeNotificationWorker(); return value; });

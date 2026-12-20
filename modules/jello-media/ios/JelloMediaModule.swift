@@ -6,6 +6,7 @@ import UIKit
 // On-device media work for 3-second clips. Nothing here talks to the network.
 //   trimClip      – normalises any recorded/imported video to an H.264 MP4 of at most maxDurationMs,
 //                   keeping its orientation and proportions (optionally without sound)
+//   makeLoop      – forward-then-reverse "Loop" clip, encoded frame by frame (silent)
 //   posterFrame   – a JPEG still from the clip, orientation applied
 //   composeRewind – joins clips into one 9:16 video with fades and text overlays
 
@@ -97,6 +98,121 @@ private func show(_ layer: CALayer, from start: Double, to end: Double, total: D
   layer.add(animation, forKey: "visibility")
 }
 
+private func copyPixelBuffer(_ source: CVPixelBuffer) -> CVPixelBuffer? {
+  var copy: CVPixelBuffer?
+  let width = CVPixelBufferGetWidth(source), height = CVPixelBufferGetHeight(source)
+  CVPixelBufferCreate(kCFAllocatorDefault, width, height, CVPixelBufferGetPixelFormatType(source),
+                      [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &copy)
+  guard let copy else { return nil }
+  CVPixelBufferLockBaseAddress(source, .readOnly)
+  CVPixelBufferLockBaseAddress(copy, [])
+  defer {
+    CVPixelBufferUnlockBaseAddress(copy, [])
+    CVPixelBufferUnlockBaseAddress(source, .readOnly)
+  }
+  guard let from = CVPixelBufferGetBaseAddress(source), let to = CVPixelBufferGetBaseAddress(copy) else { return nil }
+  let fromRow = CVPixelBufferGetBytesPerRow(source), toRow = CVPixelBufferGetBytesPerRow(copy)
+  for row in 0..<height {
+    memcpy(to + row * toRow, from + row * fromRow, min(fromRow, toRow))
+  }
+  return copy
+}
+
+// Loop: decode up to `sourceMs` of the clip (orientation applied, scaled so the long side is at
+// most 1280), then write the frames forward and again in reverse into one silent H.264 MP4.
+// The two turning-point frames are not repeated, so the loop plays seamlessly on repeat.
+private func buildLoop(_ uri: String, sourceMs: Double) async throws -> [String: Any] {
+  let asset = AVURLAsset(url: try fileURL(uri))
+  guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+    throw MediaError("This file doesn’t contain a video")
+  }
+  let oriented = try await orientedSize(track)
+  guard oriented.width > 0, oriented.height > 0 else { throw MediaError("This video can’t be read") }
+  let scale = min(1, 1280 / max(oriented.width, oriented.height))
+  // Even dimensions keep H.264 encoders happy.
+  let outSize = CGSize(width: (oriented.width * scale / 2).rounded() * 2, height: (oriented.height * scale / 2).rounded() * 2)
+  let composition = AVMutableVideoComposition(asset: asset) { request in
+    let image = request.sourceImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    request.finish(with: image, context: nil)
+  }
+  composition.renderSize = outSize
+  let fps = try await track.load(.nominalFrameRate)
+  composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(min(60, max(15, fps > 0 ? fps : 30)).rounded()))
+
+  let reader = try AVAssetReader(asset: asset)
+  let limit = CMTime(value: CMTimeValue(max(300, min(sourceMs, 1500))), timescale: 1000)
+  reader.timeRange = CMTimeRange(start: .zero, duration: CMTimeMinimum(try await asset.load(.duration), limit))
+  let output = AVAssetReaderVideoCompositionOutput(videoTracks: [track], videoSettings: [
+    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+  ])
+  output.videoComposition = composition
+  output.alwaysCopiesSampleData = false
+  guard reader.canAdd(output) else { throw MediaError("This video can’t be read") }
+  reader.add(output)
+  guard reader.startReading() else { throw MediaError(reader.error?.localizedDescription ?? "This video can’t be read") }
+
+  var frames: [(CVPixelBuffer, CMTime)] = []
+  while let sample = output.copyNextSampleBuffer() {
+    // Copy out of the reader's pool: holding its buffers would stall decoding.
+    guard let source = CMSampleBufferGetImageBuffer(sample), let buffer = copyPixelBuffer(source) else { continue }
+    frames.append((buffer, CMSampleBufferGetPresentationTimeStamp(sample)))
+  }
+  if reader.status == .failed { throw MediaError(reader.error?.localizedDescription ?? "This video can’t be read") }
+  guard frames.count >= 4 else { throw MediaError("That was too short for a Loop. Hold a little longer.") }
+
+  let start = frames[0].1
+  let last = frames[frames.count - 1].1 - start
+  let step = CMTimeMultiplyByRatio(last, multiplier: 1, divisor: Int32(frames.count - 1))
+  // Forward 0…n-1, then reverse n-2…1, mirrored around the last frame.
+  var timeline: [(CVPixelBuffer, CMTime)] = frames.map { ($0.0, $0.1 - start) }
+  for index in stride(from: frames.count - 2, through: 1, by: -1) {
+    timeline.append((frames[index].0, last + (last - (frames[index].1 - start))))
+  }
+  let end = timeline[timeline.count - 1].1 + step
+  guard end.seconds <= 3.1 else { throw MediaError("This Loop came out too long. Try again.") }
+
+  let url = try outputURL("mp4")
+  let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+  writer.shouldOptimizeForNetworkUse = true
+  let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+    AVVideoCodecKey: AVVideoCodecType.h264,
+    AVVideoWidthKey: outSize.width,
+    AVVideoHeightKey: outSize.height,
+    AVVideoCompressionPropertiesKey: [
+      AVVideoAverageBitRateKey: 6_000_000,
+      AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+    ],
+  ])
+  input.expectsMediaDataInRealTime = false
+  let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+  guard writer.canAdd(input) else { throw MediaError("Couldn’t prepare the Loop") }
+  writer.add(input)
+  guard writer.startWriting() else { throw MediaError(writer.error?.localizedDescription ?? "Couldn’t prepare the Loop") }
+  writer.startSession(atSourceTime: .zero)
+  for (buffer, time) in timeline {
+    while !input.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 2_000_000) }
+    if !adaptor.append(buffer, withPresentationTime: time) {
+      writer.cancelWriting()
+      throw MediaError(writer.error?.localizedDescription ?? "Couldn’t prepare the Loop")
+    }
+  }
+  input.markAsFinished()
+  writer.endSession(atSourceTime: end)
+  await writer.finishWriting()
+  guard writer.status == .completed else {
+    try? FileManager.default.removeItem(at: url)
+    throw MediaError(writer.error?.localizedDescription ?? "Couldn’t prepare the Loop")
+  }
+  let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+  return [
+    "uri": url.absoluteString,
+    "durationMs": Int((end.seconds * 1000).rounded()),
+    "width": Int(outSize.width),
+    "height": Int(outSize.height),
+    "bytes": bytes,
+  ]
+}
+
 public final class JelloMediaModule: Module {
   public func definition() -> ModuleDefinition {
     Name("JelloMedia")
@@ -132,6 +248,10 @@ public final class JelloMediaModule: Module {
         "height": Int(size.height.rounded()),
         "bytes": bytes,
       ]
+    }
+
+    AsyncFunction("makeLoop") { (uri: String, sourceMs: Double) async throws -> [String: Any] in
+      try await buildLoop(uri, sourceMs: sourceMs)
     }
 
     AsyncFunction("posterFrame") { (uri: String) async throws -> [String: Any] in
@@ -248,7 +368,7 @@ public final class JelloMediaModule: Module {
           parent.addSublayer(closingLayer)
         }
       }
-      let mark = textLayer("jello.", size: 30, weight: .semibold, frame: CGRect(x: renderSize.width - 220, y: 90, width: 160, height: 50))
+      let mark = textLayer("jello.", size: 28, weight: .semibold, frame: CGRect(x: renderSize.width - 220, y: 90, width: 160, height: 50))
       mark.opacity = 0.85
       parent.addSublayer(mark)
       videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parent)

@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useMicrophonePermissions, type CameraType } from 'expo-camera';
+import { File as FsFile } from 'expo-file-system';
 import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -30,7 +32,8 @@ import { listFriends, type Friend } from '@/features/jello/api';
 import { groupsQuery } from '@/features/groups/queries';
 import { videoSharingAvailable } from '@/features/clips/api';
 import {
-  CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, prepareClip, type ClipPoster, type PreparedClip,
+  CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, LOOP_SOURCE_MS, loopAvailable, makeLoop, prepareClip,
+  type ClipPoster, type PreparedClip,
 } from '@/features/clips/media';
 import { clipQueueErrorMessage, enqueueClip, type ClipDestinations } from '@/features/clips/outbox';
 import { markSharedToday } from '@/features/notifications/dailyReminder';
@@ -97,14 +100,28 @@ function ClipPreview({ uri, muted }: { uri: string; muted: boolean }) {
   return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />;
 }
 
-type Captured = { rawUri: string; source: 'camera' | 'library' };
+type CaptureMode = 'video' | 'loop';
+const MODE_KEY = 'jello.camera-mode.v1';
+// previewUri: for Loops, the processed forward-and-reverse file once it's ready.
+type Captured = { rawUri: string; source: 'camera' | 'library'; mode: CaptureMode; previewUri?: string };
 type Preparation = { muted: boolean; promise: Promise<{ clip: PreparedClip; poster: ClipPoster }> };
 
-function prepare(rawUri: string, muted: boolean): Preparation {
-  const promise = prepareClip(rawUri, muted).then(async (clip) => ({ clip, poster: await clipPoster(clip.uri) }));
+function prepare(rawUri: string, muted: boolean, mode: CaptureMode): Preparation {
+  const startedAt = Date.now();
+  // A Loop is encoded on device with its real reversed frames and no sound.
+  const promise = (mode === 'loop' ? makeLoop(rawUri) : prepareClip(rawUri, muted)).then(async (clip) => {
+    if (mode === 'loop') track('loop_processing_duration', { ms: Date.now() - startedAt });
+    return { clip, poster: await clipPoster(clip.uri) };
+  });
   void promise.catch(() => undefined);
-  return { muted, promise };
+  return { muted: mode === 'loop' ? true : muted, promise };
 }
+
+const discard = (preparation: Preparation | null) => {
+  void preparation?.promise.then(({ clip, poster }) => {
+    for (const uri of [clip.uri, poster.uri]) try { new FsFile(uri).delete(); } catch {}
+  }).catch(() => undefined);
+};
 
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
@@ -113,6 +130,21 @@ export default function CameraScreen() {
   const { permission, requestAccess, actionLabel } = useCameraAccess();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [facing, setFacing] = useState<CameraType>('back');
+  const [mode, setMode] = useState<CaptureMode>('video');
+  useEffect(() => {
+    void AsyncStorage.getItem(MODE_KEY).then((value) => { if (value === 'loop' && loopAvailable()) setMode('loop'); }).catch(() => undefined);
+  }, []);
+  const chooseMode = (value: CaptureMode) => {
+    if (recordingRef.current || value === mode) return;
+    if (value === 'loop' && !loopAvailable()) {
+      Alert.alert('Update needed', 'Update jello to record Loops.');
+      return;
+    }
+    setMode(value);
+    void AsyncStorage.setItem(MODE_KEY, value).catch(() => undefined);
+    void Haptics.selectionAsync().catch(() => undefined);
+    track('camera_mode_selected', { mode: value });
+  };
   const [captured, setCaptured] = useState<Captured | null>(null);
   const [muted, setMuted] = useState(false);
   const preparation = useRef<Preparation | null>(null);
@@ -175,10 +207,24 @@ export default function CameraScreen() {
   useEffect(() => () => { if (pendingStop.current) clearTimeout(pendingStop.current); }, []);
 
   const accept = (rawUri: string, source: Captured['source']) => {
-    setCaptured({ rawUri, source });
+    setCaptured({ rawUri, source, mode });
     setMuted(false);
-    preparation.current = prepare(rawUri, false);
-    track(source === 'camera' ? 'clip_recorded' : 'clip_imported');
+    const current = prepare(rawUri, false, mode);
+    preparation.current = current;
+    if (mode === 'loop') {
+      current.promise.then(({ clip }) => {
+        track('loop_recording_completed');
+        setCaptured((value) => value?.rawUri === rawUri ? { ...value, previewUri: clip.uri } : value);
+      }).catch((error: unknown) => {
+        track('loop_processing_failed');
+        if (preparation.current !== current) return;
+        Alert.alert('Loop didn’t work', error instanceof Error ? error.message : 'Try recording again.');
+        restartPreview();
+        setCaptured(null);
+        preparation.current = null;
+      });
+    }
+    track(source === 'camera' ? 'clip_recorded' : 'clip_imported', { mode });
     guide.goTo(3);
   };
 
@@ -213,14 +259,16 @@ export default function CameraScreen() {
     }
     recordingRef.current = true;
     recordStartedAt.current = Date.now();
+    const ringMs = mode === 'loop' ? LOOP_SOURCE_MS : CLIP_MAX_MS;
+    if (mode === 'loop') track('loop_recording_started');
     setRecording(true);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
     try {
       // The ring is the clock: recording stops the moment it closes. maxDuration is only a backstop,
       // and prepareClip still trims anything past CLIP_MAX_MS.
-      const pending = currentCamera.recordAsync({ maxDuration: CLIP_MAX_MS / 1000 + 1 });
+      const pending = currentCamera.recordAsync({ maxDuration: ringMs / 1000 + 1 });
       progress.set(0);
-      progress.set(withTiming(1, { duration: CLIP_MAX_MS, easing: Easing.linear }, (finished) => {
+      progress.set(withTiming(1, { duration: ringMs, easing: Easing.linear }, (finished) => {
         if (finished) scheduleOnRN(stopAtRingEnd);
       }));
       const result = await pending;
@@ -268,6 +316,8 @@ export default function CameraScreen() {
   };
 
   const retake = () => {
+    track('clip_retaken', { mode: captured?.mode ?? mode });
+    discard(preparation.current);
     restartPreview();
     setCaptured(null);
     preparation.current = null;
@@ -323,8 +373,8 @@ export default function CameraScreen() {
     setBusy(true);
     try {
       let current = preparation.current;
-      if (!current || current.muted !== muted) {
-        current = prepare(captured.rawUri, muted);
+      if (!current || (captured.mode === 'video' && current.muted !== muted)) {
+        current = prepare(captured.rawUri, muted, captured.mode);
         preparation.current = current;
       }
       const { clip, poster } = await current.promise;
@@ -333,7 +383,7 @@ export default function CameraScreen() {
         : replyTo
           ? { replyTo }
           : chainId
-            ? { chainId, chainExportAllowed }
+            ? { chainId, chainExportAllowed, chainCaptureMode: captured.mode }
           : {
               groupIds: selectedGroupIds,
               together: selectedIds.length ? { friendIds: selectedIds, kind: sameMoment ? 'same_moment' : 'together' } : undefined,
@@ -392,7 +442,11 @@ export default function CameraScreen() {
         <GestureDetector gesture={pinch}>
           <View style={styles.frame}>
             {captured ? (
-              <ClipPreview uri={captured.rawUri} muted={muted} />
+              captured.mode === 'loop'
+                ? captured.previewUri
+                  ? <ClipPreview uri={captured.previewUri} muted />
+                  : <View style={styles.loopProcessing}><Text style={styles.loopProcessingText}>Making your Loop…</Text></View>
+                : <ClipPreview uri={captured.rawUri} muted={muted} />
             ) : (
               previewActive && <CameraView key={sessionKey} ref={camera}
                 style={styles.cameraPreview}
@@ -410,12 +464,19 @@ export default function CameraScreen() {
                   <Pressable accessibilityRole="button" accessibilityLabel="Retake clip" disabled={busy} onPress={retake} style={styles.control}>
                     <GlassControl><SymbolView name="chevron.left" tintColor="#FFFFFF" size={21} /></GlassControl>
                   </Pressable>
-                  <Pressable accessibilityRole="switch" accessibilityState={{ checked: muted }}
-                    accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={() => setMuted((value) => !value)} style={styles.control}>
-                    <GlassControl>
-                      <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} tintColor="#FFFFFF" size={19} />
-                    </GlassControl>
-                  </Pressable>
+                  {captured.mode === 'loop' ? (
+                    <View accessible accessibilityLabel="Loop, silent" style={styles.loopChip}>
+                      <SymbolView name="infinity" tintColor="#FFFFFF" size={15} weight="semibold" />
+                      <Text style={styles.loopChipText}>LOOP</Text>
+                    </View>
+                  ) : (
+                    <Pressable accessibilityRole="switch" accessibilityState={{ checked: muted }}
+                      accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={() => setMuted((value) => !value)} style={styles.control}>
+                      <GlassControl>
+                        <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} tintColor="#FFFFFF" size={19} />
+                      </GlassControl>
+                    </Pressable>
+                  )}
                 </>
               ) : guide.showNudge ? (
                 <View pointerEvents="none" style={styles.tip}><Text style={styles.tipText}>share your first 3 seconds ✨</Text></View>
@@ -450,6 +511,21 @@ export default function CameraScreen() {
             </Pressable>
           </View>
         </View>
+        {!captured && (
+          <View style={[styles.modeRow, { bottom: Math.max(insets.bottom, space.md) + 72 + RING_SIZE + 26 }]}
+            accessibilityRole="tablist" pointerEvents={recording ? 'none' : 'auto'}>
+            {(['video', 'loop'] as const).map((value) => (
+              <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: mode === value, disabled: recording }}
+                accessibilityLabel={value === 'video' ? 'Video, up to 3 seconds' : 'Loop, plays forward then back'}
+                disabled={recording} hitSlop={10} onPress={() => chooseMode(value)} style={styles.modeItem}>
+                <Text style={[styles.modeText, mode === value && styles.modeTextOn, recording && mode !== value && styles.modeHidden]}>
+                  {value === 'video' ? 'VIDEO' : 'LOOP'}
+                </Text>
+                <View style={[styles.modeDot, mode === value && styles.modeDotOn]} />
+              </Pressable>
+            ))}
+          </View>
+        )}
         <View style={[styles.bottomBar, {
           minHeight: 212 + insets.bottom,
           paddingBottom: Math.max(insets.bottom, space.md) + 72,
@@ -494,7 +570,7 @@ export default function CameraScreen() {
               <View style={styles.shutterWrap}>
                 <ProgressRing progress={progress} />
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={recording ? 'Stop recording' : 'Record a 3-second clip'}
+                  accessibilityLabel={recording ? 'Stop recording' : mode === 'loop' ? 'Record a Loop' : 'Record a 3-second clip'}
                   accessibilityState={{ busy: recording }}
                   disabled={busy || !cameraReady}
                   onPress={() => (recording ? stopRecording() : void startRecording())}
@@ -670,6 +746,17 @@ const styles = StyleSheet.create({
   control: { width: 48, height: 48, borderRadius: 24, overflow: 'hidden' },
   glass: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 24 },
   glassFallback: { backgroundColor: '#151518B8', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' },
+  modeRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 28, zIndex: 2 },
+  modeItem: { alignItems: 'center', gap: 5, minHeight: 32, justifyContent: 'center' },
+  modeText: { color: '#FFFFFF99', fontSize: 13, fontWeight: '700', letterSpacing: 1.6 },
+  modeTextOn: { color: '#FFFFFF' },
+  modeHidden: { opacity: 0 },
+  modeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
+  modeDotOn: { backgroundColor: '#FFFFFF' },
+  loopProcessing: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0B0B0C' },
+  loopProcessingText: { color: '#FFFFFFCC', fontSize: 15, fontWeight: '600' },
+  loopChip: { height: 36, paddingHorizontal: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#00000059' },
+  loopChipText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 1.2 },
   bottomBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.6), rgba(0,0,0,0))',

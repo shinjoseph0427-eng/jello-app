@@ -8,13 +8,11 @@ import { colors, space, tertiaryText, type } from '@/theme/tokens';
 const open = (id: string) => router.push({ pathname: '/chains/[id]', params: { id } });
 
 function ThreadTile({ chain, label, large }: { chain: ChainSummary; label: string; large?: boolean }) {
-  const revealed = chain.status === 'completed';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${chain.title}, ${label}`} onPress={() => open(chain.id)}
       style={({ pressed }) => [styles.tile, large && styles.tileLarge, pressed && styles.pressed]}>
       <View style={[styles.cover, large && styles.coverLarge]}>
         {chain.cover_url ? <Image source={chain.cover_url} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
-        {!revealed && <View style={styles.lock}><SymbolView name={chain.cover_url ? 'lock.fill' : 'link'} tintColor={chain.cover_url ? '#FFFFFF' : colors.secondary} size={14} /></View>}
       </View>
       <Text numberOfLines={1} style={styles.title}>{chain.title}</Text>
       <Text numberOfLines={1} style={styles.meta}>{label}</Text>
@@ -22,11 +20,11 @@ function ThreadTile({ chain, label, large }: { chain: ChainSummary; label: strin
   );
 }
 
-/** Threads at the top of Moments: your turn first, then active, then revealed. Quiet and typographic. */
+/** Threads at the top of Moments: your turn first, then growing, then complete. Quiet and typographic. */
 export function ThreadJournal({ chains, userId }: { chains: ChainSummary[]; userId: string | undefined }) {
   const yourTurn = chains.filter((chain) => chain.status === 'active' && chain.current_participant_id === userId && chain.turn_status === 'waiting');
   const active = chains.filter((chain) => chain.status === 'active' && !yourTurn.includes(chain));
-  const revealed = chains.filter((chain) => chain.status === 'completed');
+  const complete = chains.filter((chain) => chain.status === 'completed');
   return (
     <View style={styles.wrap}>
       {yourTurn.map((chain) => (
@@ -43,14 +41,14 @@ export function ThreadJournal({ chains, userId }: { chains: ChainSummary[]; user
       <Section title="Active Threads" action={{ label: 'Start one', onPress: () => router.push('/chains/new') }}>
         {active.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-            {active.map((chain) => <ThreadTile key={chain.id} chain={chain} label={`${chain.contribution_count} moments · hidden`} />)}
+            {active.map((chain) => <ThreadTile key={chain.id} chain={chain} label={`${chain.contribution_count} of ${chain.target_count} moments`} />)}
           </ScrollView>
         ) : <Text style={styles.empty}>Start a Thread and see how far 3 seconds go.</Text>}
       </Section>
-      {revealed.length > 0 && (
-        <Section title="Revealed">
+      {complete.length > 0 && (
+        <Section title="Complete">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-            {revealed.map((chain) => <ThreadTile key={chain.id} large chain={chain} label={`${chain.contribution_count} lives · one story`} />)}
+            {complete.map((chain) => <ThreadTile key={chain.id} large chain={chain} label={`${chain.contribution_count} lives · one story`} />)}
           </ScrollView>
         </Section>
       )}
@@ -87,7 +85,6 @@ const styles = StyleSheet.create({
   tileLarge: { width: 168 },
   cover: { width: '100%', aspectRatio: 9 / 16, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   coverLarge: { aspectRatio: 4 / 5 },
-  lock: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#00000026' },
   title: { ...type.caption, color: colors.text, fontWeight: '600', marginTop: 4 },
   meta: { ...type.caption, color: tertiaryText },
   empty: { ...type.body, color: colors.secondary },

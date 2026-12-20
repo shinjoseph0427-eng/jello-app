@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, space, tertiaryText, type } from '@/theme/tokens';
+import { colors, space, type } from '@/theme/tokens';
 
 // Shared building blocks for the Jello Thread journal: quiet, typographic, monochrome.
 
@@ -31,7 +31,7 @@ export function SectionHeading({ title, trailing }: { title: string; trailing?: 
 }
 
 export function PrimaryButton({ label, onPress, busy, disabled, icon }: {
-  label: string; onPress: () => void; busy?: boolean; disabled?: boolean; icon?: 'camera' | 'arrow.right' | 'square.and.arrow.up' | 'square.and.arrow.down';
+  label: string; onPress: () => void; busy?: boolean; disabled?: boolean; icon?: 'camera' | 'arrow.right' | 'square.and.arrow.up' | 'square.and.arrow.down' | 'play.fill' | 'plus';
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }}
@@ -74,15 +74,6 @@ export function ThreadCount({ value, total }: { value: number; total: number }) 
   );
 }
 
-/** Neutral placeholder for a moment that stays hidden until the reveal. */
-export function LockedSlot({ width, filled }: { width: number; filled?: boolean }) {
-  return (
-    <View accessible accessibilityLabel={filled ? 'Hidden moment' : 'Open spot'} style={[styles.slot, { width }, filled ? styles.slotFilled : styles.slotOpen]}>
-      <SymbolView name={filled ? 'lock.fill' : 'plus'} tintColor={filled ? colors.secondary : tertiaryText} size={filled ? 15 : 17} />
-    </View>
-  );
-}
-
 export function ScreenHeader({ title, onBack, icon = 'chevron.left', trailing }: { title?: string; onBack: () => void; icon?: 'chevron.left' | 'xmark'; trailing?: ReactNode }) {
   return (
     <View style={styles.header}>
@@ -115,9 +106,6 @@ const styles = StyleSheet.create({
   countRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   count: { ...type.count, color: colors.text },
   countOf: { fontSize: 22, color: colors.secondary, fontWeight: '400' },
-  slot: { aspectRatio: 9 / 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  slotFilled: { backgroundColor: colors.raised },
-  slotOpen: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline, borderStyle: 'dashed' },
   header: { height: 52, paddingHorizontal: space.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { ...type.headline, color: colors.text },

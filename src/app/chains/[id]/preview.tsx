@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEventListener } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
@@ -14,13 +14,18 @@ import { type } from '@/theme/tokens';
 
 type Playable = ChainContribution & { video_url: string };
 
+// expo-video players are native objects; setting a property is the documented way to control them.
+const setPlayerMuted = (player: VideoPlayer, value: boolean) => { player.muted = value; };
+
 function Player({ clips, startAt, me, onEnd }: { clips: Playable[]; startAt: number; me: string | undefined; onEnd: () => void }) {
   const [index, setIndex] = useState(startAt);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
   const player = useVideoPlayer({ uri: clips[startAt]!.video_url }, (instance) => {
     instance.loop = false;
     instance.play();
   });
+  useEffect(() => { setPlayerMuted(player, muted); }, [muted, player]);
   const go = (next: number) => {
     if (next < 0) next = 0;
     const clip = clips[next];
@@ -50,8 +55,12 @@ function Player({ clips, startAt, me, onEnd }: { clips: Playable[]; startAt: num
       </View>
       {paused && <View pointerEvents="none" style={styles.pauseMark}><SymbolView name="pause.fill" tintColor="#FFFFFF" size={28} /></View>}
       <Text pointerEvents="none" accessibilityLiveRegion="polite" style={styles.name}>
-        {current.owner_id === me ? 'You' : current.display_name} · {current.position}
+        {current.owner_id === me ? 'You' : current.display_name} · {current.position}{current.capture_mode === 'loop' ? ' · Loop' : ''}
       </Text>
+      <Pressable accessibilityRole="switch" accessibilityState={{ checked: !muted }} accessibilityLabel={muted ? 'Sound off' : 'Sound on'}
+        onPress={() => setMuted((value) => !value)} style={styles.mute}>
+        <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} tintColor="#FFFFFF" size={16} />
+      </Pressable>
     </View>
   );
 }
@@ -63,25 +72,28 @@ export default function ChainPreview() {
   const { data, isLoading } = useQuery({ queryKey: ['chain', id], queryFn: () => getChain(id) });
   const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
+  const loaded = Boolean(data);
   useEffect(() => {
-    if (data) track('chain_previewed', { clips: data.contributions.length });
-  }, [data]);
+    if (!loaded) return;
+    track('chain_previewed');
+    track('thread_full_playback_started');
+  }, [loaded]);
   const clips = (data?.contributions ?? []).filter((clip): clip is Playable => Boolean(clip.video_url));
   const startAt = Math.max(0, clips.findIndex((clip) => String(clip.position) === start));
   return (
     <View style={styles.screen}>
       {isLoading ? <ActivityIndicator color="#FFFFFF" style={styles.loading} />
-        : !data?.revealed || !clips.length ? <Text style={styles.empty}>This Thread hasn’t been revealed yet.</Text>
+        : !data?.can_view || !clips.length ? <Text style={styles.empty}>Nothing to watch yet.</Text>
         : ended ? (
           <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(400)} style={styles.end}>
-            <Text style={styles.endMark}>jello thread.</Text>
-            <Text style={styles.endTitle}>How far can 3 seconds go?</Text>
+            <Text style={styles.endMark}>{data.status === 'completed' ? `${clips.length} lives. One story.` : `${clips.length} of ${data.target_count} so far`}</Text>
+            <Text style={styles.endTitle}>{data.status === 'completed' ? 'Memories that move.' : 'Our story is growing.'}</Text>
             <Pressable accessibilityRole="button" onPress={() => { setEnded(false); setRound((value) => value + 1); }} style={styles.replay}>
               <SymbolView name="arrow.counterclockwise" tintColor="#FFFFFF" size={15} />
               <Text style={styles.replayText}>Watch again</Text>
             </Pressable>
           </Animated.View>
-        ) : <Player key={round} clips={clips} startAt={round ? 0 : startAt} me={me} onEnd={() => setEnded(true)} />}
+        ) : <Player key={round} clips={clips} startAt={round ? 0 : startAt} me={me} onEnd={() => { track('thread_full_playback_completed', { clips: clips.length }); setEnded(true); }} />}
       <SafeAreaView edges={['top']} style={styles.close}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} style={styles.closeButton}>
           <SymbolView name="xmark" tintColor="#FFFFFF" size={16} />
@@ -102,6 +114,7 @@ const styles = StyleSheet.create({
   bar: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },
   barOn: { backgroundColor: '#FFFFFF' },
   pauseMark: { position: 'absolute', alignSelf: 'center', top: '46%' },
+  mute: { position: 'absolute', right: 18, bottom: 52, width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF1F', alignItems: 'center', justifyContent: 'center' },
   name: { position: 'absolute', bottom: 64, alignSelf: 'center', color: '#FFFFFF', fontSize: 14, fontWeight: '600', letterSpacing: 0.3 },
   close: { position: 'absolute', right: 14, top: 0 },
   closeButton: { width: 44, height: 44, borderRadius: 22, marginTop: 6, backgroundColor: '#FFFFFF1F', alignItems: 'center', justifyContent: 'center' },

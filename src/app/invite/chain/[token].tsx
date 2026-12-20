@@ -77,7 +77,7 @@ export default function ChainInviteScreen() {
           </Pressable>
         )}
         <Text style={styles.private}>
-          Private by default. Sign in and a valid invite are required to see any clips.
+          Everyone in this Thread can watch every moment, including yours. People who join later may be people you don’t know. Sign in and join to see any clips.
         </Text>
       </View>
     </SafeAreaView>

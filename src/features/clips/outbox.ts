@@ -26,6 +26,8 @@ export type ClipDestinations = {
   replyTo?: string;
   chainId?: string;
   chainExportAllowed?: boolean;
+  /** 'loop' clips already contain their forward-and-reverse frames. */
+  chainCaptureMode?: 'video' | 'loop';
 };
 
 type ClipJob = {
@@ -173,9 +175,10 @@ async function deliver(job: ClipJob, assertOwner: () => void) {
     track('clip_reply_sent');
   }
   if (target.chainId && !done.chain) {
-    await contributeChain(paths, target.chainId, target.chainExportAllowed !== false);
+    await contributeChain(paths, target.chainId, target.chainExportAllowed !== false, target.chainCaptureMode ?? 'video');
     done.chain = true;
     track('chain_first_contribution_recorded');
+    track('contribution_submitted', { mode: target.chainCaptureMode ?? 'video' });
   }
   // The push worker sends the caller's own pending notifications, so wake it after attaching.
   wakeNotificationWorker();

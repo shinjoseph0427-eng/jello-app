@@ -9,6 +9,7 @@ import { AmbientBackground } from '@/components/AmbientBackground';
 import { ClipPlayer } from '@/components/ClipPlayer';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { listMyChains, type ChainSummary } from '@/features/chains/api';
+import { useAutoplayAllowed } from '@/features/playback/autoplay';
 import { colors } from '@/theme/tokens';
 
 const GAP = 14;
@@ -25,36 +26,43 @@ function Badge({ label, solid }: { label: string; solid?: boolean }) {
 
 function ThreadCard({ chain, me, playing, width }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number }) {
   const yourTurn = chain.status === 'active' && chain.current_participant_id === me && chain.turn_status === 'waiting';
-  const revealed = chain.status === 'completed';
-  const date = new Date(chain.updated_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const complete = chain.status === 'completed';
+  const date = new Date(chain.updated_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  const label = yourTurn ? 'YOUR TURN' : complete ? 'COMPLETE' : 'GROWING';
   return (
     <Pressable accessibilityRole="button"
-      accessibilityLabel={`${chain.title}. ${yourTurn ? 'Your turn' : revealed ? 'Revealed' : 'Hidden'}. ${chain.contribution_count} moments.`}
+      accessibilityLabel={`${chain.title}. ${label.toLowerCase()}. ${chain.contribution_count} of ${chain.target_count} moments.`}
       onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })}
       style={({ pressed }) => [styles.card, { width, height: width * 1.25 }, pressed && styles.pressed]}>
       {chain.cover_video_url && playing
         ? <ClipPlayer uri={chain.cover_video_url} poster={chain.cover_url} muted contentFit="cover" style={StyleSheet.absoluteFill} />
         : chain.cover_url ? <Image source={chain.cover_url} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
-      {!revealed && chain.cover_url && <View style={styles.veil} />}
       <View style={styles.shade} />
       <View style={styles.top}>
-        {yourTurn ? <Badge solid label="YOUR TURN" /> : revealed ? <Badge label="REVEALED" /> : <Badge label="HIDDEN" />}
+        <Badge solid={yourTurn} label={label} />
+        {chain.cover_mode === 'loop' && <View style={styles.loop}><SymbolView name="infinity" tintColor="#FFFFFF" size={13} weight="semibold" /></View>}
       </View>
       {!chain.cover_url && (
         <View style={styles.center}>
           <Text style={styles.bigCount}>{chain.contribution_count}</Text>
-          <SymbolView name="lock.fill" tintColor="#FFFFFF80" size={16} />
+          <Text style={styles.bigCaption}>{yourTurn ? 'Add the first moment' : 'Waiting for the first moment'}</Text>
         </View>
       )}
       <View style={styles.bottom}>
+        <Text style={styles.date}>{date}</Text>
         <Text numberOfLines={2} style={styles.title}>{chain.title}</Text>
-        <Text style={styles.meta}>{revealed ? `${chain.contribution_count} people` : `${chain.contribution_count} so far`} · {date}</Text>
+        <View style={styles.progress}>
+          {Array.from({ length: chain.target_count }, (_, index) => (
+            <View key={index} style={[styles.tick, index < chain.contribution_count && styles.tickOn]} />
+          ))}
+        </View>
+        <Text style={styles.meta}>{chain.contribution_count} of {chain.target_count} moments</Text>
       </View>
     </Pressable>
   );
 }
 
-/** Moments: just your Threads, big, one playing at a time. One button: start a new one. */
+/** Moments: your living albums, big, one playing at a time (muted, visible, autoplay allowed). */
 export function ThreadsFeed() {
   const { session } = useAuth();
   const me = session?.user.id;
@@ -64,6 +72,7 @@ export function ThreadsFeed() {
   const query = useQuery({ queryKey: ['chains', me], queryFn: listMyChains, enabled: Boolean(me), staleTime: 15_000 });
   const chains = order(query.data ?? [], me);
   const [playingId, setPlayingId] = useState<string>();
+  const autoplay = useAutoplayAllowed();
   const [refreshing, setRefreshing] = useState(false);
   // FlatList needs a stable callback; a lazy state initializer gives one without touching refs.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<ChainSummary>[] }) => {
@@ -87,7 +96,7 @@ export function ThreadsFeed() {
       <FlatList
         data={chains}
         keyExtractor={(chain) => chain.id}
-        renderItem={({ item }) => <ThreadCard chain={item} me={me} width={cardWidth} playing={item.id === playingId} />}
+        renderItem={({ item }) => <ThreadCard chain={item} me={me} width={cardWidth} playing={autoplay && item.id === playingId} />}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 110 }, !chains.length && styles.listEmpty]}
         onViewableItemsChanged={onViewable}
@@ -96,7 +105,7 @@ export function ThreadsFeed() {
         ListEmptyComponent={query.isLoading ? null : (
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{query.isError ? 'Couldn’t load your Threads.' : 'No threads yet.'}</Text>
-            <Text style={styles.emptyCopy}>{query.isError ? 'Pull down to try again.' : 'Record 3 seconds, pass it to a friend, and watch where it goes.'}</Text>
+            <Text style={styles.emptyCopy}>{query.isError ? 'Pull down to try again.' : 'Capture three seconds, pass it on, and watch your album grow.'}</Text>
             {!query.isError && (
               <Pressable accessibilityRole="button" onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
                 <Text style={styles.emptyButtonText}>Start a thread</Text>
@@ -118,9 +127,14 @@ const styles = StyleSheet.create({
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
   card: { borderRadius: 28, overflow: 'hidden', backgroundColor: '#141414', borderCurve: 'continuous' },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
-  veil: { ...StyleSheet.absoluteFill, backgroundColor: '#00000066' },
   shade: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%)' },
-  top: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row' },
+  top: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
+  loop: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#00000047', alignItems: 'center', justifyContent: 'center' },
+  bigCaption: { color: '#FFFFFFB3', fontSize: 14, fontWeight: '600' },
+  date: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600' },
+  progress: { flexDirection: 'row', gap: 4, marginTop: 8 },
+  tick: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },
+  tickOn: { backgroundColor: '#FFFFFF' },
   badge: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFFFFF2E' },
   badgeSolid: { backgroundColor: '#FFFFFF' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
