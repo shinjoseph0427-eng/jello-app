@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/images/jello-thread-icon-1024.png",
       "bundleIdentifier": "app.jello.twosides",
-      "buildNumber": "45",
+      "buildNumber": "46",
       "associatedDomains": [
         "applinks:jellotwosides.com",
         "applinks:jello-two-sides.expo.app"
