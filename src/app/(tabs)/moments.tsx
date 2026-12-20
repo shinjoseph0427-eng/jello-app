@@ -307,7 +307,7 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
                 </Pressable>
               );
             })}
-            <Pressable accessibilityRole="button" accessibilityLabel="Create a group" onPress={() => router.push('/groups/new')}
+            <Pressable accessibilityRole="button" accessibilityLabel="Create a group" onPress={() => router.push('/chains/new')}
               style={[styles.spaceChip, styles.newSpace]}>
               <SymbolView name="plus" tintColor="#171717" size={14} />
               <Text style={styles.spaceLabel}>{groups.length ? 'New' : 'New group'}</Text>

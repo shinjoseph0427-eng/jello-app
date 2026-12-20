@@ -5,26 +5,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AmbientBackground } from '@/components/AmbientBackground';
 import { Body, EditorialTitle, Eyebrow, PrimaryButton, Rule, ScreenHeader } from '@/components/thread/ui';
 import { createChain } from '@/features/chains/api';
-import { chainPrompts, type ChainPrompt } from '@/features/chains/prompts';
 import { track } from '@/lib/analytics';
 import { colors, space, tertiaryText, type } from '@/theme/tokens';
 
 // Choose a prompt → record → pass. Five people by default.
 export default function NewChainScreen() {
-  const [selected, setSelected] = useState<ChainPrompt>(chainPrompts[0]!);
-  const [custom, setCustom] = useState('');
+  const [name, setName] = useState('');
   const [targetCount, setTargetCount] = useState<5 | 10>(5);
   const [busy, setBusy] = useState(false);
-  const title = selected.key === 'custom' ? custom.trim() : selected.title;
+  const title = name.trim();
 
   const start = async () => {
     if (!title || busy) return;
     setBusy(true);
     try {
-      const id = await createChain(selected.key, title,
-        selected.key === 'custom' ? `Record 3 seconds for “${title}”.` : selected.instruction, targetCount);
-      track('chain_created', { prompt: selected.key });
-      router.replace({ pathname: '/(tabs)', params: { chain: id } });
+      // A group is a Thread named after the team; it opens straight into its card.
+      const id = await createChain('custom', title, 'Add 3 seconds of your life.', targetCount);
+      track('chain_created', { prompt: 'custom' });
+      track('group_created', { members: 1 });
+      router.replace({ pathname: '/chains/[id]', params: { id } });
     } catch (error) {
       Alert.alert('Thread not started', error instanceof Error ? error.message : 'Check your connection and try again.');
     } finally {
@@ -38,27 +37,12 @@ export default function NewChainScreen() {
       <ScreenHeader icon="xmark" onBack={() => router.back()} />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          <Eyebrow>New Thread</Eyebrow>
-          <EditorialTitle>How far can 3 seconds go?</EditorialTitle>
-          <Body muted>Pick a prompt, record your moment, pass it on. Everyone in the Thread watches it grow.</Body>
+          <Eyebrow>New group</Eyebrow>
+          <EditorialTitle>Name your group.</EditorialTitle>
+          <Body muted>It becomes a Thread card. Open it to invite people, record and pass it on.</Body>
 
-          <View style={styles.list} accessibilityRole="radiogroup">
-            {chainPrompts.map((prompt) => {
-              const active = selected.key === prompt.key;
-              return (
-                <Pressable key={prompt.key} accessibilityRole="radio" accessibilityState={{ checked: active }}
-                  accessibilityHint={prompt.instruction} onPress={() => setSelected(prompt)} style={styles.prompt}>
-                  <Text style={[styles.promptTitle, !active && styles.promptIdle]}>{prompt.title}</Text>
-                  {active && <Text style={styles.promptInstruction}>{prompt.instruction}</Text>}
-                </Pressable>
-              );
-            })}
-          </View>
-          {selected.key === 'custom' && (
-            <TextInput accessibilityLabel="Custom Thread prompt" value={custom} onChangeText={(value) => setCustom(value.slice(0, 80))}
-              autoFocus placeholder="What should everyone record?" placeholderTextColor={tertiaryText} style={styles.input}
-              returnKeyType="done" />
-          )}
+          <TextInput accessibilityLabel="Group name" value={name} onChangeText={(value) => setName(value.slice(0, 40))}
+            autoFocus placeholder="Group name" placeholderTextColor={tertiaryText} style={styles.input} returnKeyType="done" />
 
           <Rule style={styles.rule} />
           <View style={styles.lengthRow}>
@@ -73,7 +57,7 @@ export default function NewChainScreen() {
           </View>
         </ScrollView>
         <View style={styles.footer}>
-          <PrimaryButton label="Record your 3 seconds" icon="camera" busy={busy} disabled={!title} onPress={() => void start()} />
+          <PrimaryButton label="Create group" icon="plus" busy={busy} disabled={!title} onPress={() => void start()} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

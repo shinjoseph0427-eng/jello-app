@@ -14,7 +14,7 @@ export default function TabLayout() {
   const { session, loading, profile, profileLoading } = useAuth();
   const { bottom } = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
-  const pendingMenuRoute = useRef<'/groups/new' | '/friends' | '/profile' | null>(null);
+  const pendingMenuRoute = useRef<'/chains/new' | '/friends' | '/profile' | null>(null);
   const reduceMotion = useReducedMotion();
 
   const openPendingMenuRoute = () => {
@@ -77,7 +77,7 @@ export default function TabLayout() {
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill}
           onPress={() => setMenuOpen(false)} />
         <View style={styles.menu}>
-          {([{ label: 'new group', route: '/groups/new' }, { label: 'friends', route: '/friends' }, { label: 'settings', route: '/profile' }] as const).map(({ label, route }) => (
+          {([{ label: 'new group', route: '/chains/new' }, { label: 'friends', route: '/friends' }, { label: 'settings', route: '/profile' }] as const).map(({ label, route }) => (
             <Pressable key={route} accessibilityRole="button" style={styles.menuAction} onPress={() => {
               if (pendingMenuRoute.current) return;
               pendingMenuRoute.current = route;

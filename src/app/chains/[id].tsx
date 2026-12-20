@@ -388,6 +388,7 @@ export default function ChainDetailScreen() {
           }} />
         )}
         <View style={styles.quietRow}>
+          {!completed && <QuietButton label="Invite people" disabled={busy} onPress={() => void inviteNew()} />}
           {mine && !creator && <QuietButton label="Skip" onPress={decline} />}
           {creator && !completed && data.contribution_count >= 2 && <QuietButton label="Finish now" disabled={busy} onPress={finishEarly} />}
         </View>

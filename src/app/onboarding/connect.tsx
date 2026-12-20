@@ -153,7 +153,7 @@ export default function ConnectScreen() {
           <Pressable accessibilityRole="button" onPress={() => void shareLink()} style={styles.option}>
             <Text style={styles.optionText}>Share my invite link</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/groups/new', params: { from: 'onboarding' } })} style={styles.option}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/chains/new')} style={styles.option}>
             <Text style={styles.optionText}>Create a group</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push('/onboarding/invite')} style={styles.option}>

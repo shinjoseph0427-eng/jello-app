@@ -6,7 +6,7 @@ import { FloatingProfileCircle } from '@/components/MainTabHeader';
 import { colors, radius, space } from '@/theme/tokens';
 
 const actions = [
-  { label: 'new group', detail: 'Start a private group with your people', icon: 'person.3', route: '/groups/new' },
+  { label: 'new group', detail: 'Start a private group with your people', icon: 'person.3', route: '/chains/new' },
   { label: 'friends', detail: 'Find friends and manage requests', icon: 'person.2', route: '/friends' },
   { label: 'settings', detail: 'Profile, privacy, and notifications', icon: 'gearshape', route: '/profile' },
 ] as const;

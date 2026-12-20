@@ -9,6 +9,7 @@ import { AmbientBackground } from '@/components/AmbientBackground';
 import { ClipPlayer } from '@/components/ClipPlayer';
 import { GlassCapsule } from '@/components/GlassCapsule';
 import { LightMesh } from '@/components/LightMesh';
+import { ProfileCircle } from '@/components/MainTabHeader';
 import { INK_GLASS } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getChain, listMyChains, type ChainSummary } from '@/features/chains/api';
@@ -107,11 +108,14 @@ export function ThreadsFeed() {
       <AmbientBackground />
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <Text accessibilityRole="header" style={styles.heading}>threads</Text>
+        <View style={styles.headerActions}>
         <Pressable accessibilityRole="button" accessibilityLabel="Start a Thread" hitSlop={8}
           onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
           <GlassCapsule interactive tintColor={INK_GLASS} />
           <SymbolView name="plus" tintColor="#FFFFFF" size={18} weight="semibold" />
         </Pressable>
+        <ProfileCircle size={40} />
+        </View>
       </View>
       <FlatList
         data={chains}
@@ -143,6 +147,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   header: { paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heading: { color: colors.text, fontSize: 34, fontWeight: '800', letterSpacing: -1.4 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   add: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 16, paddingTop: 4, alignItems: 'center' },
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
