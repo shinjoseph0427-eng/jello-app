@@ -157,7 +157,7 @@ export function sameMomentRemainingMs(session: Pick<TogetherSession, 'kind' | 'e
 
 export { withClipUrls as signClipRows };
 export const deleteGroupPost = (postId: string) => rpc<void>('delete_group_post', { target_post: postId });
-export const reportSharedMedia = (kind: 'group_post' | 'together', id: string, reason: ReportReason, details?: string) =>
+export const reportSharedMedia = (kind: 'group_post' | 'together' | 'chain', id: string, reason: ReportReason, details?: string) =>
   rpc<string>('report_shared_media', { target_kind: kind, target_id: id, report_reason: reason, report_details: details ?? null });
 
 // ---------------------------------------------------------------------------------------------

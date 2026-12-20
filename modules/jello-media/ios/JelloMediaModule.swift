@@ -193,7 +193,7 @@ public final class JelloMediaModule: Module {
 
       let instruction = AVMutableVideoCompositionInstruction()
       instruction.timeRange = CMTimeRange(start: .zero, duration: cursor)
-      instruction.backgroundColor = UIColor(red: 0.06, green: 0.04, blue: 0.09, alpha: 1).cgColor
+      instruction.backgroundColor = UIColor(white: 0.04, alpha: 1).cgColor
       instruction.layerInstructions = [layerInstruction]
 
       let videoComposition = AVMutableVideoComposition()
@@ -212,7 +212,7 @@ public final class JelloMediaModule: Module {
 
       let width = renderSize.width - 160
       if let title = options.title, !title.isEmpty {
-        let titleLayer = textLayer(title, size: 76, weight: .heavy, frame: CGRect(x: 80, y: 760, width: width, height: 200))
+        let titleLayer = textLayer(title, size: 72, weight: .bold, frame: CGRect(x: 80, y: 760, width: width, height: 200))
         show(titleLayer, from: 0, to: min(2.2, total * 0.4), total: total)
         parent.addSublayer(titleLayer)
         if let subtitle = options.subtitle, !subtitle.isEmpty {
@@ -230,14 +230,25 @@ public final class JelloMediaModule: Module {
       if let closing = options.closing, !closing.isEmpty {
         let dim = CALayer()
         dim.frame = frame
-        dim.backgroundColor = UIColor(white: 0, alpha: 0.45).cgColor
+        dim.backgroundColor = UIColor(white: 0.03, alpha: 0.82).cgColor
         show(dim, from: max(0, total - 2), to: total, total: total)
         parent.addSublayer(dim)
-        let closingLayer = textLayer(closing, size: 66, weight: .heavy, frame: CGRect(x: 80, y: 820, width: width, height: 200))
-        show(closingLayer, from: max(0, total - 2), to: total, total: total)
-        parent.addSublayer(closingLayer)
+        // Quiet end card: "mark\nline" renders as a small wordmark over one calm sentence.
+        let lines = closing.components(separatedBy: "\n")
+        if lines.count > 1 {
+          let markLayer = textLayer(lines[0], size: 34, weight: .semibold, frame: CGRect(x: 80, y: 820, width: width, height: 60))
+          show(markLayer, from: max(0, total - 2), to: total, total: total)
+          parent.addSublayer(markLayer)
+          let lineLayer = textLayer(lines[1...].joined(separator: " "), size: 52, weight: .regular, frame: CGRect(x: 80, y: 890, width: width, height: 180))
+          show(lineLayer, from: max(0, total - 2), to: total, total: total)
+          parent.addSublayer(lineLayer)
+        } else {
+          let closingLayer = textLayer(closing, size: 58, weight: .semibold, frame: CGRect(x: 80, y: 840, width: width, height: 200))
+          show(closingLayer, from: max(0, total - 2), to: total, total: total)
+          parent.addSublayer(closingLayer)
+        }
       }
-      let mark = textLayer("jello", size: 34, weight: .heavy, frame: CGRect(x: renderSize.width - 220, y: 90, width: 160, height: 50))
+      let mark = textLayer("jello.", size: 30, weight: .semibold, frame: CGRect(x: renderSize.width - 220, y: 90, width: 160, height: 50))
       mark.opacity = 0.85
       parent.addSublayer(mark)
       videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parent)

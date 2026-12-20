@@ -1,4 +1,4 @@
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, type TextStyle } from 'react-native';
 import { AppTheme } from './AppTheme';
 
 export const colors = { canvas: AppTheme.ambient, surface: AppTheme.surface, raised: AppTheme.elevated, text: AppTheme.foreground, secondary: AppTheme.secondary, hairline: AppTheme.separator, apricot: AppTheme.accent, peach: '#7A766F', lavender: '#55524D', success: '#377A52', danger: '#B7433C' } as const;
@@ -17,3 +17,18 @@ export const neutralActionSurface = {
   borderWidth: StyleSheet.hairlineWidth,
   borderColor: AppTheme.separator,
 } as const;
+
+/** Editorial type scale (native iOS system font). Display sizes are used sparingly. */
+
+export const type: Record<'display' | 'title' | 'headline' | 'body' | 'caption' | 'eyebrow' | 'count', TextStyle> = {
+  display: { fontSize: 44, lineHeight: 46, fontWeight: '700', letterSpacing: -1.6 },
+  title: { fontSize: 30, lineHeight: 34, fontWeight: '700', letterSpacing: -0.9 },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  eyebrow: { fontSize: 12, lineHeight: 16, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
+  count: { fontSize: 64, lineHeight: 66, fontWeight: '300', letterSpacing: -2.5, fontVariant: ['tabular-nums'] },
+};
+
+/** Lighter neutral for non-essential text only (fails AA on paper for body copy). */
+export const tertiaryText = '#96938E';

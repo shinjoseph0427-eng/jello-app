@@ -38,6 +38,7 @@ import {
 import { colors, radius, space } from '@/theme/tokens';
 import { GroupMoments } from '@/components/GroupMoments';
 import { TogetherStrip } from '@/components/TogetherStrip';
+import { ThreadJournal } from '@/components/thread/ThreadJournal';
 import { groupsQuery } from '@/features/groups/queries';
 import { listMyChains } from '@/features/chains/api';
 
@@ -293,11 +294,6 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
         </View>
         {!friendId && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.spaces}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Start a Jello Thread" onPress={() => router.push('/chains/new')}
-              style={[styles.spaceChip, styles.chainSpace]}>
-              <SymbolView name="link" tintColor="#171717" size={14} />
-              <Text style={styles.spaceLabel}>Start a Thread</Text>
-            </Pressable>
             {[{ id: null, name: 'Together' }, ...groups].map((item) => {
               const selected = (selectedGroup?.id ?? null) === item.id;
               return (
@@ -313,16 +309,6 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
               <SymbolView name="plus" tintColor="#171717" size={14} />
               <Text style={styles.spaceLabel}>{groups.length ? 'New' : 'New group'}</Text>
             </Pressable>
-          </ScrollView>
-        )}
-        {!friendId && chains.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chainList}>
-            {chains.map((chain) => <Pressable key={chain.id} accessibilityRole="button" accessibilityLabel={`Open Thread ${chain.title}`}
-              onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })} style={styles.chainItem}>
-              <View style={[styles.chainState, chain.current_participant_id === userId && styles.chainStateLive]} />
-              <Text numberOfLines={1} style={styles.chainTitle}>{chain.title}</Text>
-              <Text style={styles.chainCount}>{chain.contribution_count}</Text>
-            </Pressable>)}
           </ScrollView>
         )}
         {!selectedGroup && (!friendId || gridOpen) && (
@@ -345,7 +331,7 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
         data={rows}
         keyExtractor={(row) => row.key}
         contentContainerStyle={styles.content}
-        ListHeaderComponent={friendId || gridOpen ? null : <TogetherStrip userId={userId} />}
+        ListHeaderComponent={friendId || gridOpen ? null : <View style={styles.threadsHeader}><ThreadJournal chains={chains} userId={userId} /><TogetherStrip userId={userId} /></View>}
         ItemSeparatorComponent={() => <View style={yearOverview ? styles.yearGridSpacing : gridOpen ? styles.gridSpacing : styles.spacing} />}
         onScrollBeginDrag={hideControls}
         refreshControl={<RefreshControl refreshing={pullRefreshing} tintColor={ink}
@@ -548,15 +534,9 @@ const styles = StyleSheet.create({
   viewerReply: { alignItems: 'center', paddingBottom: space.md },
   header: { paddingBottom: 18 },
   spaces: { gap: 8, paddingHorizontal: space.md, paddingBottom: 12 },
+  threadsHeader: { gap: 24, paddingBottom: 16 },
   spaceChip: { minHeight: 40, maxWidth: 180, paddingHorizontal: 15, borderRadius: 20, backgroundColor: '#EEECE7', flexDirection: 'row', alignItems: 'center', gap: 5 },
   spaceChipSelected: { backgroundColor: '#171717' },
-  chainSpace: { borderWidth: StyleSheet.hairlineWidth, borderColor: '#171717', backgroundColor: '#FFFFFF' },
-  chainList: { gap: 8, paddingTop: 12 },
-  chainItem: { height: 38, maxWidth: 190, borderRadius: 19, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2' },
-  chainState: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#96938E' },
-  chainStateLive: { backgroundColor: '#171717' },
-  chainTitle: { maxWidth: 125, color: '#171717', fontSize: 13, fontWeight: '700' },
-  chainCount: { color: '#6F6C67', fontSize: 12 },
   spaceLabel: { color: '#171717', fontWeight: '700', fontSize: 14 },
   spaceLabelSelected: { color: '#FFFFFF' },
   newSpace: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2' },

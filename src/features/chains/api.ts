@@ -3,13 +3,15 @@ import { supabase } from '@/lib/supabase';
 import type { ClipPaths } from '@/features/clips/api';
 import type { ChainPromptKey } from './prompts';
 
-export type ChainParticipant = { user_id: string; display_name: string; avatar_path: string | null; state: 'invited' | 'accepted' | 'contributed' | 'declined' | 'expired' };
+export type ChainParticipant = { user_id: string; display_name: string; avatar_path: string | null; state: 'invited' | 'accepted' | 'contributed' | 'declined' | 'expired'; invited_by: string | null };
 export type ChainContribution = { id: string; owner_id: string; display_name: string; position: number; storage_path: string; poster_path: string; duration_ms: number; width: number; height: number; exportable: boolean; created_at: string; video_url?: string; poster_url?: string };
 export type Chain = {
   id: string; creator_id: string; creator_name: string; prompt_key: ChainPromptKey; title: string; instruction: string;
   target_count: number; status: 'active' | 'completed' | 'ended'; turn_status: 'waiting' | 'ready_to_pass' | 'declined' | 'expired' | 'completed';
   current_participant_id: string | null; current_participant_name: string | null; turn_expires_at: string | null;
   created_at: string; completed_at: string | null; participants: ChainParticipant[]; contributions: ChainContribution[];
+  /** Mystery: before the reveal, contributions/participants only contain you. */
+  revealed: boolean; contribution_count: number; my_position: number | null; is_last_contributor: boolean; passed_by_name: string | null;
 };
 export type ChainSummary = { id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null; contribution_count: number; cover_path: string | null; updated_at: string; cover_url?: string };
 export type ChainInvite = { chain_id: string; chain_title: string; prompt_key: ChainPromptKey; instruction: string; inviter_name: string; expires_at: string };

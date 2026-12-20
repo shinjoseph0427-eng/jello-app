@@ -11,7 +11,7 @@ const reasons: { label: string; value: ReportReason }[] = [
 ];
 
 /** Report a shared clip or photo, then offer to block the person. Calls onBlocked after a block. */
-export function promptReportMedia(kind: 'group_post' | 'together', id: string, ownerId: string, ownerName: string, onBlocked?: () => void) {
+export function promptReportMedia(kind: 'group_post' | 'together' | 'chain', id: string, ownerId: string, ownerName: string, onBlocked?: () => void) {
   Alert.alert('Report this clip', 'Reports are private. The person won’t know who reported them.', [
     ...reasons.map((reason) => ({
       text: reason.label,

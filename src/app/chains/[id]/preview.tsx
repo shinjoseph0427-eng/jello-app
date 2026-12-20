@@ -5,15 +5,109 @@ import { SymbolView } from 'expo-symbols';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getChain } from '@/features/chains/api';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { getChain, type ChainContribution } from '@/features/chains/api';
 import { track } from '@/lib/analytics';
+import { type } from '@/theme/tokens';
 
-function Player({clips,onEnd}:{clips:{id:string;video_url?:string;display_name:string}[];onEnd:()=>void}){
-  const playable=clips.filter(c=>c.video_url); const [index,setIndex]=useState(0);
-  const player=useVideoPlayer(playable[0]?.video_url?{uri:playable[0].video_url}:null,p=>{p.loop=false;p.play()});
-  useEventListener(player,'playToEnd',()=>{const next=index+1;if(!playable[next]?.video_url){onEnd();return;}setIndex(next);void player.replaceAsync({uri:playable[next].video_url!}).then(()=>player.play())});
-  return <View style={StyleSheet.absoluteFill}><VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false}/><View style={styles.bars}>{playable.map((c,i)=><View key={c.id} style={[styles.bar,i<=index&&styles.barOn]}/>)}</View><Text style={styles.name}>{playable[index]?.display_name}</Text></View>;
+type Playable = ChainContribution & { video_url: string };
+
+function Player({ clips, startAt, me, onEnd }: { clips: Playable[]; startAt: number; me: string | undefined; onEnd: () => void }) {
+  const [index, setIndex] = useState(startAt);
+  const [paused, setPaused] = useState(false);
+  const player = useVideoPlayer({ uri: clips[startAt]!.video_url }, (instance) => {
+    instance.loop = false;
+    instance.play();
+  });
+  const go = (next: number) => {
+    if (next < 0) next = 0;
+    const clip = clips[next];
+    if (!clip) return onEnd();
+    setIndex(next);
+    setPaused(false);
+    void player.replaceAsync({ uri: clip.video_url }).then(() => player.play());
+  };
+  useEventListener(player, 'playToEnd', () => go(index + 1));
+  const togglePause = () => {
+    if (paused) player.play();
+    else player.pause();
+    setPaused(!paused);
+  };
+  const current = clips[index]!;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+      {/* Tap left/right thirds to step, middle to pause. */}
+      <View style={styles.zones}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous moment" style={styles.zone} onPress={() => go(index - 1)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} style={styles.zoneWide} onPress={togglePause} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Next moment" style={styles.zone} onPress={() => go(index + 1)} />
+      </View>
+      <View pointerEvents="none" style={styles.bars}>
+        {clips.map((clip, position) => <View key={clip.id} style={[styles.bar, position <= index && styles.barOn]} />)}
+      </View>
+      {paused && <View pointerEvents="none" style={styles.pauseMark}><SymbolView name="pause.fill" tintColor="#FFFFFF" size={28} /></View>}
+      <Text pointerEvents="none" accessibilityLiveRegion="polite" style={styles.name}>
+        {current.owner_id === me ? 'You' : current.display_name} · {current.position}
+      </Text>
+    </View>
+  );
 }
-export default function ChainPreview(){const {id}=useLocalSearchParams<{id:string}>();const {data,isLoading}=useQuery({queryKey:['chain',id],queryFn:()=>getChain(id)});const [ended,setEnded]=useState(false);const [key,setKey]=useState(0);useEffect(()=>{if(data)track('chain_previewed',{clips:data.contributions.length})},[data]);return <View style={styles.screen}>{isLoading?<ActivityIndicator color="#FFF" style={styles.loading}/>:data?.contributions.length?(ended?<Pressable style={styles.end} onPress={()=>{setEnded(false);setKey(k=>k+1)}}><Text style={styles.endTitle}>How far can 3 seconds go?</Text><Text style={styles.replay}>Watch again</Text></Pressable>:<Player key={key} clips={data.contributions} onEnd={()=>setEnded(true)}/>):<Text style={styles.empty}>No clips yet.</Text>}<SafeAreaView style={styles.close}><Pressable onPress={()=>router.back()} style={styles.closeButton}><SymbolView name="xmark" tintColor="#FFF" size={18}/></Pressable></SafeAreaView></View>}
-const styles=StyleSheet.create({screen:{flex:1,backgroundColor:'#000'},loading:{marginTop:180},empty:{color:'#AAA',textAlign:'center',marginTop:180},bars:{position:'absolute',top:62,left:18,right:72,flexDirection:'row',gap:4},bar:{flex:1,height:3,borderRadius:2,backgroundColor:'#FFFFFF40'},barOn:{backgroundColor:'#FFF'},name:{position:'absolute',bottom:70,alignSelf:'center',color:'#FFF',fontSize:16,fontWeight:'800',backgroundColor:'#0009',paddingHorizontal:12,paddingVertical:6,borderRadius:12,overflow:'hidden'},close:{position:'absolute',right:16,top:0},closeButton:{width:44,height:44,borderRadius:22,marginTop:8,backgroundColor:'#222C',alignItems:'center',justifyContent:'center'},end:{flex:1,alignItems:'center',justifyContent:'center',padding:32,gap:20,backgroundColor:'#000'},endTitle:{color:'#FFF',fontSize:36,fontWeight:'900',textAlign:'center'},replay:{color:'#FFF',fontSize:16,fontWeight:'700'}});
+
+export default function ChainPreview() {
+  const { id, start } = useLocalSearchParams<{ id: string; start?: string }>();
+  const reduceMotion = useReducedMotion();
+  const me = useAuth().session?.user.id;
+  const { data, isLoading } = useQuery({ queryKey: ['chain', id], queryFn: () => getChain(id) });
+  const [ended, setEnded] = useState(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (data) track('chain_previewed', { clips: data.contributions.length });
+  }, [data]);
+  const clips = (data?.contributions ?? []).filter((clip): clip is Playable => Boolean(clip.video_url));
+  const startAt = Math.max(0, clips.findIndex((clip) => String(clip.position) === start));
+  return (
+    <View style={styles.screen}>
+      {isLoading ? <ActivityIndicator color="#FFFFFF" style={styles.loading} />
+        : !data?.revealed || !clips.length ? <Text style={styles.empty}>This Thread hasn’t been revealed yet.</Text>
+        : ended ? (
+          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(400)} style={styles.end}>
+            <Text style={styles.endMark}>jello thread.</Text>
+            <Text style={styles.endTitle}>How far can 3 seconds go?</Text>
+            <Pressable accessibilityRole="button" onPress={() => { setEnded(false); setRound((value) => value + 1); }} style={styles.replay}>
+              <SymbolView name="arrow.counterclockwise" tintColor="#FFFFFF" size={15} />
+              <Text style={styles.replayText}>Watch again</Text>
+            </Pressable>
+          </Animated.View>
+        ) : <Player key={round} clips={clips} startAt={round ? 0 : startAt} me={me} onEnd={() => setEnded(true)} />}
+      <SafeAreaView edges={['top']} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} style={styles.closeButton}>
+          <SymbolView name="xmark" tintColor="#FFFFFF" size={16} />
+        </Pressable>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#000000' },
+  loading: { marginTop: 200 },
+  empty: { color: '#FFFFFFB3', textAlign: 'center', marginTop: 200, paddingHorizontal: 32 },
+  zones: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
+  zone: { flex: 1 },
+  zoneWide: { flex: 1.4 },
+  bars: { position: 'absolute', top: 62, left: 18, right: 72, flexDirection: 'row', gap: 4 },
+  bar: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },
+  barOn: { backgroundColor: '#FFFFFF' },
+  pauseMark: { position: 'absolute', alignSelf: 'center', top: '46%' },
+  name: { position: 'absolute', bottom: 64, alignSelf: 'center', color: '#FFFFFF', fontSize: 14, fontWeight: '600', letterSpacing: 0.3 },
+  close: { position: 'absolute', right: 14, top: 0 },
+  closeButton: { width: 44, height: 44, borderRadius: 22, marginTop: 6, backgroundColor: '#FFFFFF1F', alignItems: 'center', justifyContent: 'center' },
+  end: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 14 },
+  endMark: { color: '#FFFFFF', fontSize: 18, fontWeight: '600', letterSpacing: -0.3 },
+  endTitle: { ...type.title, color: '#FFFFFF', textAlign: 'center' },
+  replay: { marginTop: 18, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 16 },
+  replayText: { color: '#FFFFFF', fontSize: 15, fontWeight: '500' },
+});
