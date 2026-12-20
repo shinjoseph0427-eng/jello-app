@@ -18,7 +18,7 @@ import LandingMesh from '@/components/LandingMesh';
 import { AmbientBackground } from '@/components/AmbientBackground';
 import { colors } from '@/theme/tokens';
 
-const APP_STORE_URL = 'https://apps.apple.com/app/id6829979463';
+import { APP_STORE_URL } from '@/components/WebInviteFallback';
 
 const memories = [
   {
@@ -175,6 +175,7 @@ function WebHome() {
         <Link href="/" testID="jello-brand" style={styles.brand} accessibilityLabel="Jello home">
           <Image
             source={require('../../assets/images/jello-onboarding-wordmark.png')}
+            tintColor="#171717"
             style={styles.brandImage}
             contentFit="contain"
           />
@@ -210,7 +211,7 @@ function WebHome() {
           >
             Life in{'\n'}3 seconds.
           </Text>
-          <Text style={styles.introSmall}>Capture little moments. Relive them together.</Text>
+          <Text style={styles.heroBody}>Capture little moments. Relive them together.</Text>
           <Link href={APP_STORE_URL} testID="jello-hero-download" style={styles.lightButton}>
             Download on the App Store
           </Link>
@@ -290,6 +291,7 @@ function WebHome() {
       <View nativeID="get-jello" style={[styles.finalCta, compact && styles.finalCtaCompact]}>
         <Image
           source={require('../../assets/images/jello-onboarding-wordmark.png')}
+          tintColor="#171717"
           style={styles.finalLogo}
           contentFit="contain"
         />
@@ -337,10 +339,12 @@ export default function Index() {
   return <Redirect href={session ? '/(tabs)' : '/auth/welcome'} />;
 }
 
-const ink = '#19171D',
-  cream = '#2B2533',
-  coral = '#2B2533',
-  butter = '#2B2533';
+const ink = '#171717',
+  cream = '#FAF9F6',
+  coral = '#171717',
+  butter = '#F3F1EC',
+  muted = '#6F6C67',
+  rule = '#DDD9D2';
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: cream },
   pageContent: { minHeight: '100%' },
@@ -352,13 +356,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: cream,
     borderBottomWidth: 1,
-    borderBottomColor: '#2B2533',
+    borderBottomColor: rule,
   },
   navCompact: { height: 70, paddingHorizontal: 18 },
   brand: { width: 112, height: 44 },
   brandImage: { width: 112, height: 44 },
   navLinks: { flexDirection: 'row', alignItems: 'center', gap: 28 },
-  navLink: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', textDecorationLine: 'none' },
+  navLink: { color: ink, fontSize: 14, fontWeight: '700', textDecorationLine: 'none' },
   navButton: {
     color: '#FFFFFF',
     fontSize: 14,
@@ -377,7 +381,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     overflow: 'hidden',
-    backgroundColor: '#edf1fc',
+    backgroundColor: '#1C1C1E',
   },
   heroCompact: {
     paddingHorizontal: 18,
@@ -439,7 +443,7 @@ const styles = StyleSheet.create({
     width: 310,
     height: 585,
     padding: 10,
-    backgroundColor: '#2B2533',
+    backgroundColor: '#1C1C1E',
     borderRadius: 43,
     borderWidth: 2,
     borderColor: ink,
@@ -463,7 +467,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: ink,
   },
-  avatarText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  avatarText: { color: ink, fontSize: 12, fontWeight: '900' },
   phoneMeta: { flex: 1, marginLeft: 8 },
   phoneName: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   phoneDate: { color: '#FFFFFF', fontSize: 9, marginTop: 1 },
@@ -575,7 +579,7 @@ const styles = StyleSheet.create({
   theirLabel: { left: undefined, right: 10 },
   revealPrompt: { position: 'absolute', left: 18, right: 18, top: '43%', alignItems: 'center' },
   revealPromptText: {
-    color: '#FFFFFF',
+    color: ink,
     backgroundColor: cream,
     borderRadius: 99,
     paddingVertical: 8,
@@ -616,7 +620,7 @@ const styles = StyleSheet.create({
   introCompact: { paddingHorizontal: 20, paddingVertical: 78, flexDirection: 'column', gap: 34 },
   introTitle: {
     width: '42%',
-    color: '#FFFFFF',
+    color: ink,
     fontSize: 64,
     lineHeight: 63,
     letterSpacing: -4,
@@ -624,15 +628,15 @@ const styles = StyleSheet.create({
   },
   introTitleCompact: { width: '100%', fontSize: 46, lineHeight: 46, letterSpacing: -2.7 },
   introCopyWrap: { width: '48%', maxWidth: 650, justifyContent: 'center' },
-  introCopy: { color: '#FFFFFF', fontSize: 29, lineHeight: 39, letterSpacing: -1.2, fontWeight: '700' },
+  introCopy: { color: ink, fontSize: 29, lineHeight: 39, letterSpacing: -1.2, fontWeight: '700' },
   introCopyCompact: { fontSize: 23, lineHeight: 32 },
-  introSmall: { color: '#FFFFFF', fontSize: 15, lineHeight: 23, marginTop: 26, maxWidth: 470 },
+  introSmall: { color: muted, fontSize: 15, lineHeight: 23, marginTop: 26, maxWidth: 470 },
   steps: {
     flexDirection: 'row',
     backgroundColor: butter,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: ink,
+    borderColor: rule,
   },
   stepsCompact: { flexDirection: 'column' },
   stepCard: {
@@ -641,19 +645,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: '4%',
     paddingVertical: 48,
     borderRightWidth: 1,
-    borderRightColor: ink,
+    borderRightColor: rule,
     justifyContent: 'flex-end',
   },
-  stepSymbol: { color: '#FFFFFF', fontSize: 46, fontWeight: '900', marginBottom: 'auto' },
-  stepTitle: { color: '#FFFFFF', fontSize: 28, lineHeight: 32, fontWeight: '900', letterSpacing: -1.2 },
-  stepCopy: { color: '#FFFFFF', fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 320 },
+  stepSymbol: { color: ink, fontSize: 46, fontWeight: '900', marginBottom: 'auto' },
+  stepTitle: { color: ink, fontSize: 28, lineHeight: 32, fontWeight: '900', letterSpacing: -1.2 },
+  stepCopy: { color: muted, fontSize: 15, lineHeight: 23, marginTop: 14, maxWidth: 320 },
   promise: {
     paddingHorizontal: '7%',
     paddingVertical: 120,
     flexDirection: 'row',
     alignItems: 'center',
     gap: '9%',
-    backgroundColor: '#2B2533',
+    backgroundColor: '#FFFFFF',
   },
   promiseCompact: { paddingHorizontal: 20, paddingVertical: 80, flexDirection: 'column', gap: 55 },
   promiseArt: { width: '42%', minHeight: 330, alignItems: 'center', justifyContent: 'center' },
@@ -661,16 +665,16 @@ const styles = StyleSheet.create({
     width: 190,
     height: 190,
     borderRadius: 95,
-    backgroundColor: '#2B2533',
+    backgroundColor: ink,
     borderWidth: 1,
-    borderColor: '#fff',
+    borderColor: rule,
     alignItems: 'center',
     justifyContent: 'center',
     transform: [{ translateX: -50 }, { rotate: '-7deg' }],
   },
   promiseDiscSecond: {
     position: 'absolute',
-    backgroundColor: '#d5d6b9',
+    backgroundColor: '#55524D',
     transform: [{ translateX: 52 }, { translateY: 70 }, { rotate: '8deg' }],
   },
   promiseDiscText: {
@@ -684,18 +688,18 @@ const styles = StyleSheet.create({
   promiseCopy: { width: '49%', maxWidth: 650 },
   promiseCopyCompact: { width: '100%' },
   promiseTitle: {
-    color: '#FFFFFF',
+    color: ink,
     fontSize: 57,
     lineHeight: 58,
     fontWeight: '900',
     letterSpacing: -3.2,
   },
   promiseTitleCompact: { fontSize: 43, lineHeight: 44, letterSpacing: -2.3 },
-  promiseBody: { color: '#FFFFFF', fontSize: 17, lineHeight: 27, maxWidth: 540, marginTop: 25 },
+  promiseBody: { color: muted, fontSize: 17, lineHeight: 27, maxWidth: 540, marginTop: 25 },
   promiseList: { marginTop: 30, gap: 12 },
-  promiseItem: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  promiseItem: { color: ink, fontSize: 15, fontWeight: '700' },
   textLink: {
-    color: '#FFFFFF',
+    color: ink,
     fontSize: 14,
     fontWeight: '900',
     textDecorationLine: 'underline',
@@ -705,12 +709,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 125,
     alignItems: 'center',
-    backgroundColor: '#19171D',
+    backgroundColor: '#EEECE7',
   },
   finalCtaCompact: { paddingVertical: 84 },
   finalLogo: { width: 160, height: 70, marginBottom: 30 },
   finalTitle: {
-    color: '#FFFFFF',
+    color: ink,
     fontSize: 66,
     lineHeight: 68,
     letterSpacing: -4,
@@ -721,7 +725,7 @@ const styles = StyleSheet.create({
   finalTitleCompact: { fontSize: 43, lineHeight: 45, letterSpacing: -2.5 },
   lightButton: {
     color: '#FFFFFF',
-    backgroundColor: cream,
+    backgroundColor: ink,
     borderRadius: 99,
     paddingVertical: 17,
     paddingHorizontal: 26,
@@ -733,7 +737,9 @@ const styles = StyleSheet.create({
   },
   footer: {
     minHeight: 150,
-    backgroundColor: ink,
+    backgroundColor: butter,
+    borderTopWidth: 1,
+    borderTopColor: rule,
     paddingHorizontal: '5%',
     paddingVertical: 50,
     flexDirection: 'row',
@@ -742,10 +748,10 @@ const styles = StyleSheet.create({
     gap: 30,
   },
   footerCompact: { flexDirection: 'column', alignItems: 'flex-start', paddingHorizontal: 20 },
-  footerTagline: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  footerTagline: { color: ink, fontSize: 16, fontWeight: '800' },
   footerLinks: { flexDirection: 'row', gap: 24 },
-  footerLink: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', textDecorationLine: 'none' },
-  copyright: { color: '#FFFFFF', fontSize: 11 },
+  footerLink: { color: muted, fontSize: 13, fontWeight: '700', textDecorationLine: 'none' },
+  copyright: { color: muted, fontSize: 11 },
   loading: {
     flex: 1,
     alignItems: 'center',

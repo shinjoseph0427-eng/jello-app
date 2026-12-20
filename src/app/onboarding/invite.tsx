@@ -19,9 +19,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AmbientBackground } from '@/components/AmbientBackground';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { createFriendInvite } from '@/features/jello/api';
+import { personalInviteUrl } from '@/features/invites/shareInvite';
 
 // Onboarding step: invite up to five close people straight from Contacts.
 // Contacts stay on the device; tapping Invite opens Messages with a personal Jello invite link.
@@ -76,8 +77,7 @@ export default function InviteOnboardingScreen() {
   const left = SLOT_COUNT - invited.length;
 
   const inviteText = async () => {
-    const token = await createFriendInvite();
-    return `Join me on Jello. Tap once to add ${profile?.display_name ?? 'me'}: https://jellotwosides.com/invite?token=${encodeURIComponent(token)}`;
+    return `Join me on Jello. Tap once to add ${profile?.display_name ?? 'me'}: ${await personalInviteUrl()}`;
   };
 
   const invite = async (contact: Contacts.ExistingContact) => {
@@ -163,6 +163,7 @@ export default function InviteOnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
+      <AmbientBackground />
       <Stack.Screen options={{ gestureEnabled: false, contentStyle: { backgroundColor: BG } }} />
       <View style={styles.topBar}>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={next}>

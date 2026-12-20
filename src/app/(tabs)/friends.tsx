@@ -30,9 +30,9 @@ import { FloatingProfileCircle, MainTabHeader } from '@/components/MainTabHeader
 import { momentsQuery, useBlockUserAndRefreshMoments } from '@/features/jello/momentsQuery';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { latestPhotoByPerson } from '@/features/jello/momentKinds';
+import { personalInviteUrl } from '@/features/invites/shareInvite';
 import { NUDGE_AFTER_MS, NudgeButton } from '@/components/NudgeButton';
 import {
-  createFriendInvite,
   getMyProfile,
   getAvatarUrl,
   listFriends,
@@ -196,8 +196,7 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
   };
 
   const makeInviteText = async () => {
-    const token = await createFriendInvite();
-    return `Join me on Jello. Tap once to add ${me?.display_name ?? 'your friend'}: https://jellotwosides.com/invite?token=${encodeURIComponent(token)}`;
+    return `Join me on Jello. Tap once to add ${me?.display_name ?? 'your friend'}: ${await personalInviteUrl()}`;
   };
   const shareInviteText = async (text: string) => {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined') {

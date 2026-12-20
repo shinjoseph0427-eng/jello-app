@@ -3,17 +3,37 @@
     "apps": [],
     "details": [
       {
-        "appIDs": ["V3GLK46D7Z.app.jello.twosides"],
+        "appIDs": [
+          "V3GLK46D7Z.app.jello.twosides"
+        ],
         "components": [
-          { "/": "/invite", "comment": "One-tap friend invitations" },
-          { "/": "/review-access", "comment": "App Review demo sign-in" }
+          {
+            "/": "/invite",
+            "comment": "One-tap friend invitations"
+          },
+          {
+            "/": "/i/*",
+            "comment": "Reusable personal invite links"
+          },
+          {
+            "/": "/review-access",
+            "comment": "App Review demo sign-in"
+          }
         ]
       },
       {
         "appID": "V3GLK46D7Z.app.jello.twosides",
-        "paths": ["/invite", "/review-access"]
+        "paths": [
+          "/invite",
+          "/i/*",
+          "/review-access"
+        ]
       }
     ]
   },
-  "activitycontinuation": { "apps": ["V3GLK46D7Z.app.jello.twosides"] }
+  "activitycontinuation": {
+    "apps": [
+      "V3GLK46D7Z.app.jello.twosides"
+    ]
+  }
 }

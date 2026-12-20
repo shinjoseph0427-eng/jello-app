@@ -466,6 +466,29 @@ export async function acceptFriendInvite(token: string) {
   return data as string;
 }
 
+export type InviteSender = { sender_id: string; username: string; display_name: string; avatar_path: string | null };
+
+/** Your reusable personal invite code (jellotwosides.com/i/<code>). */
+export async function getMyInviteCode() {
+  const { data, error } = await client().rpc('get_my_invite_code');
+  if (error) throw error;
+  return data as string;
+}
+
+export async function getInviteCode(code: string) {
+  const { data, error } = await client().rpc('get_invite_code', { invite_code: code });
+  if (error) throw error;
+  return ((data as InviteSender[] | null)?.[0] ?? null);
+}
+
+/** Returns the inviter's id, or null when the code is unavailable. */
+export async function acceptInviteCode(code: string) {
+  const { data, error } = await client().rpc('accept_invite_code', { invite_code: code });
+  if (error) throw error;
+  if (data) kickNotificationWorker();
+  return (data as string | null) ?? null;
+}
+
 export async function deleteMomentFromAlbum(momentId: string) {
   const { error } = await withTimeout(client().rpc('delete_moment_from_album', {
     target_moment_id: momentId,

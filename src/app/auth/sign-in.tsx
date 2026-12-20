@@ -3,7 +3,6 @@ import * as Crypto from 'expo-crypto';
 import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { Screen } from '@/components/Screen';
-import { OnboardingBackground } from '@/components/OnboardingBackground';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -21,7 +20,7 @@ const AUTH_CALLBACK_URL = 'jello://auth/callback';
 export default function SignInScreen() {
   const { returnTo, mode } = useLocalSearchParams<{ returnTo?: string; mode?: string }>();
   const returning = mode === 'returning';
-  const destination = returnTo?.startsWith('/invite/') ? returnTo : '/(tabs)';
+  const destination = returnTo?.startsWith('/invite/') || returnTo?.startsWith('/i/') ? returnTo : '/(tabs)';
   const { session } = useAuth();
   const [busy, setBusy] = useState(false);
   if (session) return <Redirect href={destination as never} />;
@@ -123,7 +122,7 @@ export default function SignInScreen() {
   };
 
   return (
-    <Screen background={<OnboardingBackground />}>
+    <Screen>
       <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/welcome'))} style={styles.back}>
@@ -217,8 +216,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
   },
-  googleMark: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
-  googleText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  googleMark: { color: colors.text, fontSize: 20, fontWeight: '900' },
+  googleText: { color: colors.text, fontSize: 17, fontWeight: '700' },
   authMode: {
     color: colors.text,
     textAlign: 'center',

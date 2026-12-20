@@ -8,10 +8,10 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { track } from '@/lib/analytics';
 import { startFirstJelloGuide } from '@/features/onboarding/firstJelloGuide';
 import {
-  createFriendInvite, listIncomingRequests, respondFriendRequest, searchPeople, sendFriendRequest, type Friend,
+  listIncomingRequests, respondFriendRequest, searchPeople, sendFriendRequest, type Friend,
 } from '@/features/jello/api';
 import { friendsQuery } from '@/features/jello/momentsQuery';
-import { inviteUrl } from '@/features/invites/shareInvite';
+import { personalInviteUrl } from '@/features/invites/shareInvite';
 import { colors, radius, space } from '@/theme/tokens';
 
 /** Pulls an invite token out of a pasted jello link (friend `?token=` or group `?group=`). */
@@ -63,8 +63,7 @@ export default function ConnectScreen() {
   };
   const shareLink = async () => {
     try {
-      const token = await createFriendInvite();
-      await Share.share({ message: `get on jello w me 👀 live it, share it, rewind it. tap to add me: ${inviteUrl(token)}` });
+      await Share.share({ message: `get on jello w me 👀 live it, share it, rewind it. tap to add me: ${await personalInviteUrl()}` });
       track('invite_shared', { source: 'onboarding_connect' });
     } catch (error) {
       Alert.alert('Invite unavailable', error instanceof Error ? error.message : 'Try again.');
@@ -84,7 +83,7 @@ export default function ConnectScreen() {
   };
 
   return (
-    <Screen ambient={false}>
+    <Screen>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={styles.title}>Find your people</Text>
         <Text style={styles.subtitle}>jello is better with friends. Add a few now or skip and look around.</Text>
