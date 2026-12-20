@@ -1,0 +1,17 @@
+alter table public.direct_messages add column if not exists kind text not null default 'text' check (kind in ('text','image','audio'));
+alter table public.direct_messages add column if not exists media_path text;
+alter table public.direct_messages add column if not exists duration_ms integer;
+alter table public.direct_messages alter column body drop not null;
+alter table public.direct_messages drop constraint if exists direct_messages_body_check;
+alter table public.direct_messages add constraint direct_messages_content_check check ((kind='text' and char_length(body) between 1 and 1000) or (kind in ('image','audio') and media_path is not null));
+insert into storage.buckets(id,name,public) values('chat-media','chat-media',false),('avatars','avatars',false) on conflict(id) do nothing;
+create policy "chat media friend read" on storage.objects for select to authenticated using (bucket_id='chat-media' and exists(select 1 from public.friendships f where f.user_low=least(auth.uid(),nullif((storage.foldername(name))[2],'')::uuid) and f.user_high=greatest(auth.uid(),nullif((storage.foldername(name))[2],'')::uuid)));
+create policy "chat media owner insert" on storage.objects for insert to authenticated with check (bucket_id='chat-media' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "avatar authenticated read" on storage.objects for select to authenticated using(bucket_id='avatars');
+create policy "avatar owner write" on storage.objects for insert to authenticated with check(bucket_id='avatars' and (storage.foldername(name))[1]=auth.uid()::text);
+create policy "avatar owner update" on storage.objects for update to authenticated using(bucket_id='avatars' and (storage.foldername(name))[1]=auth.uid()::text);
+create or replace function public.set_avatar(path text) returns void language plpgsql security invoker set search_path=public as $$ begin if (storage.foldername(path))[1]<>auth.uid()::text then raise exception 'Invalid avatar path'; end if; update profiles set avatar_path=path,updated_at=now() where id=auth.uid(); end $$;
+drop function if exists public.list_direct_messages(uuid,timestamptz,integer);
+create function public.list_direct_messages(target_id uuid,before_time timestamptz default null,result_limit integer default 100) returns table(id uuid,sender_id uuid,recipient_id uuid,body text,created_at timestamptz,kind text,media_path text,duration_ms integer) language sql stable security invoker set search_path=public as $$ select m.id,m.sender_id,m.recipient_id,m.body,m.created_at,m.kind,m.media_path,m.duration_ms from direct_messages m where ((m.sender_id=auth.uid() and m.recipient_id=target_id) or(m.sender_id=target_id and m.recipient_id=auth.uid())) and(before_time is null or m.created_at<before_time) order by m.created_at desc limit least(greatest(result_limit,1),100) $$;
+create function public.send_direct_media(target_id uuid,message_kind text,path text,duration integer default null) returns uuid language plpgsql security invoker set search_path=public as $$ declare result uuid; begin insert into direct_messages(sender_id,recipient_id,kind,media_path,duration_ms) values(auth.uid(),target_id,message_kind,path,duration) returning id into result; return result; end $$;
+grant execute on function public.set_avatar(text),public.send_direct_media(uuid,text,text,integer) to authenticated;
