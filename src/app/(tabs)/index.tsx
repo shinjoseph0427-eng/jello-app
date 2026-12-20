@@ -154,7 +154,6 @@ export default function CameraScreen() {
   const pendingStop = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const progress = useSharedValue(0);
   const [galleryPreview, setGalleryPreview] = useState<string>();
-  const [tipDismissed, setTipDismissed] = useState(false);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
@@ -251,7 +250,6 @@ export default function CameraScreen() {
       Alert.alert('Update needed', new ClipMediaUnavailableError().message);
       return;
     }
-    setTipDismissed(true);
     // Ask for the microphone the first time someone records. If they say no, clips are silent.
     if (micPermission && !micPermission.granted && micPermission.canAskAgain) {
       const answer = await requestMicPermission().catch(() => null);
@@ -353,12 +351,6 @@ export default function CameraScreen() {
     setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
     void Haptics.selectionAsync().catch(() => undefined);
   };
-  const showTip = previewActive && cameraReady && !previewFailed && !captured && !tipDismissed;
-  useEffect(() => {
-    if (!showTip) return;
-    const timer = setTimeout(() => setTipDismissed(true), 3200);
-    return () => clearTimeout(timer);
-  }, [showTip]);
 
   const send = async () => {
     if (!captured || busy) return;
@@ -480,11 +472,6 @@ export default function CameraScreen() {
                 </>
               ) : guide.showNudge ? (
                 <View pointerEvents="none" style={styles.tip}><Text style={styles.tipText}>share your first 3 seconds ✨</Text></View>
-              ) : showTip ? (
-                <View pointerEvents="none" style={styles.tip}>
-                  <Image source={require('../../../assets/images/doodles/light-bulb.png')} tintColor="#FFFFFF" style={styles.tipIcon} contentFit="contain" />
-                  <Text style={styles.tipText}>Tap the button to record 3 seconds</Text>
-                </View>
               ) : null}
             </View>
             {targetLabel && <View pointerEvents="none" style={styles.targetChip}><Text style={styles.targetChipText}>{targetLabel}</Text></View>}
@@ -601,7 +588,6 @@ export default function CameraScreen() {
         : <CoachMark style={styles.coachAboveSend} text="no friends here yet. invite one to send it to 💌"
           actionLabel="invite a friend" onAction={inviteFromGuide} onSkip={guide.skip} />)}
       <FirstJelloCelebration visible={celebrating} onDone={finishCelebration} />
-      <FloatingProfileCircle top={insets.top + 12} />
       <Modal visible={pickerOpen} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={() => setPickerOpen(false)}>
         <Pressable accessibilityLabel="Close recipient picker" style={styles.scrim} onPress={() => setPickerOpen(false)} />
         <View style={styles.sheet}>
