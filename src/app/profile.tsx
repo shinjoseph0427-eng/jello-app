@@ -1,38 +1,153 @@
-import { Redirect, router } from 'expo-router';
-import { TERMS_OF_SERVICE_URL } from '@/constants/legal';
+import { Redirect, router, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { TranslucentCard } from '@/components/TranslucentCard';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Fragment, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
+import { SettingsAction } from '@/components/SettingsAction';
+import { TERMS_OF_SERVICE_URL } from '@/constants/legal';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarUrl, uploadAvatar } from '@/features/jello/api';
-import { SettingsAction } from '@/components/SettingsAction';
-import { colors, radius, space } from '@/theme/tokens';
+import { colors, space } from '@/theme/tokens';
 
-const rows = [
-  { label: 'Notifications', route: '/settings/notifications' },
-  { label: 'Friends', route: '/friends' },
-  { label: 'Support', route: '/support' },
-  { label: 'Privacy and safety', route: '/settings/privacy' },
-  { label: 'Terms of service', route: TERMS_OF_SERVICE_URL },
-  { label: 'Blocked people', route: '/settings/blocked' },
-  { label: 'Delete account', route: '/settings/delete-account', danger: true },
-] as const;
+type Row = {
+  label: string;
+  icon: SymbolViewProps['name'];
+  tint: string;
+  onPress: () => void;
+  external?: boolean;
+  danger?: boolean;
+};
+
+// iOS Settings-style groups: one colorful rounded-square icon per row, white glyph.
+function Group({ title, rows }: { title?: string; rows: Row[] }) {
+  return (
+    <View style={styles.groupWrap}>
+      {title && <Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>}
+      <View style={styles.card}>
+        {rows.map((row, index) => (
+          <Fragment key={row.label}>
+            {index > 0 && <View style={styles.separator} />}
+            <Pressable accessibilityRole={row.external ? 'link' : 'button'} accessibilityLabel={row.label}
+              onPress={row.onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+              <View style={[styles.icon, { backgroundColor: row.tint }]}>
+                <SymbolView name={row.icon} tintColor="#FFFFFF" size={18} weight="semibold" />
+              </View>
+              <Text style={[styles.rowText, row.danger && styles.danger]}>{row.label}</Text>
+              <SymbolView name={row.external ? 'arrow.up.right' : 'chevron.right'} tintColor="#FFFFFF66" size={14} weight="semibold" />
+            </Pressable>
+          </Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export default function ProfileScreen() {
   const { session, loading, profile, refreshProfile, signOut } = useAuth();
-  const [avatarUrl,setAvatarUrl]=useState<string|null>(null); const [uploading,setUploading]=useState(false);
-  useEffect(()=>{if(profile?.avatar_path)void getAvatarUrl(profile.avatar_path).then(setAvatarUrl).catch(()=>undefined);},[profile?.avatar_path]);
-  const choosePhoto=async()=>{const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:true,aspect:[1,1],quality:.8});const asset=result.assets?.[0];if(result.canceled||!asset)return;setUploading(true);try{const path=await uploadAvatar(asset.uri);setAvatarUrl(asset.uri);await refreshProfile();if(!path)throw new Error('Profile photo was not saved.');}catch(error){Alert.alert('Photo not updated',error instanceof Error?error.message:'Try again.');}finally{setUploading(false);}};
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  useEffect(() => {
+    if (profile?.avatar_path) void getAvatarUrl(profile.avatar_path).then(setAvatarUrl).catch(() => undefined);
+  }, [profile?.avatar_path]);
+
+  const choosePhoto = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 });
+    const asset = result.assets?.[0];
+    if (result.canceled || !asset) return;
+    setUploading(true);
+    try {
+      const path = await uploadAvatar(asset.uri);
+      setAvatarUrl(asset.uri);
+      await refreshProfile();
+      if (!path) throw new Error('Profile photo was not saved.');
+    } catch (error) {
+      Alert.alert('Photo not updated', error instanceof Error ? error.message : 'Try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (loading) return null;
   if (!session) return <Redirect href="/auth/welcome" />;
-  return <Screen><SettingsAction label="Back" icon="chevron.left" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} /><ScrollView contentContainerStyle={styles.content}>
-    <View style={styles.header}><Pressable onPress={()=>void choosePhoto()} disabled={uploading} accessibilityLabel="Change profile photo" style={styles.avatar}>{avatarUrl?<Image source={{uri:avatarUrl}} style={[StyleSheet.absoluteFill,styles.avatarImage]} contentFit="cover"/>:<Text style={styles.avatarText}>{profile?.display_name?.[0]?.toUpperCase() ?? 'J'}</Text>}{uploading?<View style={styles.uploading}><ActivityIndicator color="#FFFFFF"/></View>:<View style={styles.cameraBadge}><SymbolView name="camera.fill" tintColor="#19171D" size={15}/></View>}</Pressable><Text style={styles.name}>{profile?.display_name ?? 'Your Jello'}</Text><Text style={styles.handle}>@{profile?.username ?? 'choose_a_username'}</Text><Pressable onPress={() => router.push({ pathname: '/onboarding/profile', params: { mode: 'edit' } })} style={styles.editButton}><Text style={styles.editText}>Edit profile</Text></Pressable></View>
-    <TranslucentCard style={styles.group}>{rows.map((row) => <Pressable key={row.label} onPress={() => router.push(row.route)} style={styles.row}><Text style={[styles.rowText, 'danger' in row && row.danger && styles.danger]}>{row.label}</Text><Text style={styles.chevron}>›</Text></Pressable>)}<Pressable onPress={() => void signOut()} style={[styles.row, styles.lastRow]}><Text style={styles.rowText}>Sign out</Text><Text style={styles.chevron}>›</Text></Pressable></TranslucentCard>
-    <Text style={styles.version}>Jello Thread · Development build</Text>
-  </ScrollView></Screen>;
+
+  const go = (route: Href) => () => router.push(route);
+  const editProfile = () => router.push({ pathname: '/onboarding/profile', params: { mode: 'edit' } });
+  const confirmSignOut = () => Alert.alert('Sign out?', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+  ]);
+
+  return (
+    <Screen>
+      <SettingsAction label="Back" icon="chevron.left" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+
+        <View style={styles.card}>
+          <View style={styles.profileRow}>
+            <Pressable onPress={() => void choosePhoto()} disabled={uploading} accessibilityLabel="Change profile photo" style={styles.avatar}>
+              {avatarUrl
+                ? <Image source={{ uri: avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                : <Text style={styles.avatarText}>{profile?.display_name?.[0]?.toUpperCase() ?? 'J'}</Text>}
+              {uploading && <View style={styles.uploading}><ActivityIndicator color="#FFFFFF" /></View>}
+            </Pressable>
+            <View style={styles.profileCopy}>
+              <Text numberOfLines={1} style={styles.name}>{profile?.display_name ?? 'Your Jello'}</Text>
+              <Text numberOfLines={1} style={styles.handle}>@{profile?.username ?? 'choose_a_username'}</Text>
+            </View>
+          </View>
+          <View style={styles.fullSeparator} />
+          <Pressable accessibilityRole="button" onPress={editProfile} style={({ pressed }) => [styles.editRow, pressed && styles.pressed]}>
+            <Text style={styles.rowText}>Edit Profile</Text>
+            <SymbolView name="chevron.right" tintColor="#FFFFFF66" size={14} weight="semibold" />
+          </Pressable>
+        </View>
+
+        <Group title="Friends" rows={[
+          { label: 'Friends', icon: 'person.2.fill', tint: '#0A84FF', onPress: go('/friends') },
+          { label: 'Blocked people', icon: 'hand.raised.fill', tint: '#8E8E93', onPress: go('/settings/blocked') },
+        ]} />
+        <Group title="Preferences" rows={[
+          { label: 'Notifications', icon: 'bell.fill', tint: '#FF3B30', onPress: go('/settings/notifications') },
+          { label: 'Privacy and safety', icon: 'checkmark.shield.fill', tint: '#34C759', onPress: go('/settings/privacy') },
+        ]} />
+        <Group title="Resources" rows={[
+          { label: 'Contact Support', icon: 'envelope.fill', tint: '#5E5CE6', onPress: go('/support') },
+          { label: 'Terms of Service', icon: 'doc.text.fill', tint: '#FF9F0A', external: true, onPress: () => void Linking.openURL(TERMS_OF_SERVICE_URL) },
+        ]} />
+        <Group rows={[
+          { label: 'Sign Out', icon: 'rectangle.portrait.and.arrow.right', tint: '#FF453A', onPress: confirmSignOut },
+          { label: 'Delete Account', icon: 'trash.fill', tint: '#3A3A3C', danger: true, onPress: go('/settings/delete-account') },
+        ]} />
+        <Text style={styles.version}>Jello Thread · Development build</Text>
+      </ScrollView>
+    </Screen>
+  );
 }
-const styles = StyleSheet.create({ content: { padding: space.lg, paddingBottom: 120 }, header: { alignItems: 'center', paddingTop: space.md, paddingBottom: space.xl }, avatar: { width: 100, height: 100, borderRadius: 50, backgroundColor: colors.apricot, alignItems: 'center', justifyContent: 'center', overflow:'visible' }, avatarImage:{borderRadius:50}, avatarText: { color: '#FFFFFF', fontSize: 40, fontWeight: '900' }, cameraBadge:{position:'absolute',right:-2,bottom:1,width:31,height:31,borderRadius:16,backgroundColor:colors.apricot,borderWidth:3,borderColor:'#000000',alignItems:'center',justifyContent:'center'},uploading:{position:'absolute',top:0,right:0,bottom:0,left:0,borderRadius:50,backgroundColor:'#00000088',alignItems:'center',justifyContent:'center'}, name: { color: colors.text, fontSize: 28, fontWeight: '700', marginTop: 18 }, handle: { color: colors.text, fontSize: 15, marginTop: 5 }, editButton: { marginTop: 14, paddingHorizontal: 17, paddingVertical: 9, backgroundColor: colors.raised, borderRadius: radius.pill }, editText: { color: colors.text, fontSize: 14, fontWeight: '700' }, group: { marginTop: space.lg, borderRadius: radius.md, backgroundColor: colors.surface, paddingHorizontal: 16 }, row: { minHeight: 54, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.hairline }, lastRow: { borderBottomWidth: 0 }, rowText: { color: colors.text, fontSize: 17, flex: 1 }, danger: { color: colors.text }, chevron: { color: colors.text, fontSize: 28 }, version: { color: colors.text, textAlign: 'center', fontSize: 12, marginTop: space.lg } });
+
+const CARD = '#1C1C1EE6';
+const styles = StyleSheet.create({
+  content: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 140, gap: 8 },
+  title: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', textAlign: 'center', marginBottom: 16 },
+  card: { backgroundColor: CARD, borderRadius: 26, overflow: 'hidden', borderCurve: 'continuous' },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
+  avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.apricot, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarText: { color: '#FFFFFF', fontSize: 26, fontWeight: '800' },
+  uploading: { ...StyleSheet.absoluteFill, backgroundColor: '#00000088', alignItems: 'center', justifyContent: 'center' },
+  profileCopy: { flex: 1 },
+  name: { color: '#FFFFFF', fontSize: 21, fontWeight: '700' },
+  handle: { color: '#FFFFFF99', fontSize: 15, marginTop: 2 },
+  fullSeparator: { height: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF26', marginLeft: 16 },
+  editRow: { minHeight: 54, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
+  groupWrap: { marginTop: 18 },
+  groupTitle: { color: '#FFFFFF99', fontSize: 20, fontWeight: '700', marginBottom: 10, marginLeft: 4 },
+  row: { minHeight: 58, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  icon: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: '#FFFFFF26', marginLeft: 64 },
+  rowText: { color: '#FFFFFF', fontSize: 17, flex: 1 },
+  danger: { color: '#FF6961' },
+  pressed: { opacity: 0.6 },
+  version: { color: '#FFFFFF66', textAlign: 'center', fontSize: 12, marginTop: space.lg },
+});

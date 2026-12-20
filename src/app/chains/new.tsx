@@ -94,8 +94,8 @@ const styles = StyleSheet.create({
   lengthRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   lengthLabel: { ...type.headline, color: colors.text, flex: 1 },
   lengthOption: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.hairline },
-  lengthActive: { backgroundColor: colors.text, borderColor: colors.text },
+  lengthActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   lengthText: { ...type.headline, color: colors.text },
-  lengthTextActive: { color: '#FFFFFF' },
+  lengthTextActive: { color: '#171717' },
   footer: { paddingHorizontal: space.lg, paddingTop: 10, paddingBottom: 12, width: '100%', maxWidth: 520, alignSelf: 'center' },
 });
