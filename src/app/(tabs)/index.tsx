@@ -33,6 +33,7 @@ import {
   CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, prepareClip, type ClipPoster, type PreparedClip,
 } from '@/features/clips/media';
 import { clipQueueErrorMessage, enqueueClip, type ClipDestinations } from '@/features/clips/outbox';
+import { markSharedToday } from '@/features/notifications/dailyReminder';
 import { track } from '@/lib/analytics';
 import { colors, roundedLabelFont, space, paperActionText, paperActionSurface } from '@/theme/tokens';
 
@@ -338,6 +339,7 @@ export default function CameraScreen() {
               together: selectedIds.length ? { friendIds: selectedIds, kind: sameMoment ? 'same_moment' : 'together' } : undefined,
             };
       await enqueueClip(clip, poster, destinations);
+      void markSharedToday();
       restartPreview();
       setCaptured(null);
       preparation.current = null;

@@ -6,6 +6,7 @@ import { Screen } from '@/components/Screen';
 import { SettingsAction } from '@/components/SettingsAction';
 import { getNotificationPreferences, setNotificationPreference, type NotificationCategory } from '@/features/clips/api';
 import { enablePushNotifications, pushPermissionStatus } from '@/features/notifications/push';
+import { dailyReminderEnabled, setDailyReminderEnabled } from '@/features/notifications/dailyReminder';
 import { colors, space } from '@/theme/tokens';
 
 const categories: { value: NotificationCategory; label: string; note: string }[] = [
@@ -23,6 +24,12 @@ export default function NotificationSettingsScreen() {
   const [status, setStatus] = useState<string>();
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
+  const [reminder, setReminder] = useState<boolean>();
+  useEffect(() => { void dailyReminderEnabled().then(setReminder); }, []);
+  const toggleReminder = (value: boolean) => {
+    setReminder(value);
+    void setDailyReminderEnabled(value);
+  };
   const preferences = useQuery({ queryKey: ['notification-preferences'], queryFn: getNotificationPreferences, staleTime: 60_000 });
   useEffect(() => {
     const refresh = () => void pushPermissionStatus().then(setStatus).catch(() => setStatus('undetermined'));
@@ -71,6 +78,17 @@ export default function NotificationSettingsScreen() {
       {status === 'denied' && <Text style={styles.note}>Notifications are off for Jello. You can turn them back on in your phone’s Settings.</Text>}
       {(status === 'denied' || status === 'granted') &&
         <SettingsAction label={status === 'denied' ? 'Turn on in Settings' : 'Open Settings'} disabled={busy} onPress={() => void Linking.openSettings()} />}
+      <Text style={styles.section}>Reminders</Text>
+      <View style={styles.row}>
+        <View style={styles.copy}>
+          <Text style={styles.label}>Daily reminder</Text>
+          <Text style={styles.rowNote}>
+            {status === 'granted' ? 'One nudge a day, sometime between 11 am and 8 pm. Skipped once you’ve shared.' : 'Turn on push notifications to get a daily reminder.'}
+          </Text>
+        </View>
+        <Switch accessibilityLabel="Daily reminder" disabled={reminder === undefined || status !== 'granted'}
+          value={Boolean(reminder) && status === 'granted'} onValueChange={toggleReminder} />
+      </View>
       <Text style={styles.section}>Notify me about</Text>
       {preferences.isError ? <Text style={styles.note}>Couldn’t load your choices. Pull back and try again.</Text> : categories.map((category) => (
         <View key={category.value} style={styles.row}>

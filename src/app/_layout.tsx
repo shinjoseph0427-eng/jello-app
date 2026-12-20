@@ -13,11 +13,20 @@ import { momentsQuery } from '@/features/jello/momentsQuery';
 import { getPhotoDeliveryVersion, resumePhotoOutbox, subscribePhotoOutbox } from '@/features/jello/photoOutbox';
 import { getClipDeliveryVersion, resumeClipOutbox, subscribeClipOutbox } from '@/features/clips/outbox';
 import { refreshPushTokenIfGranted, subscribeToPushTokenChanges } from '@/features/notifications/push';
+import { clearDailyReminders, planDailyReminders } from '@/features/notifications/dailyReminder';
 
 function AppServices() {
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
   const userId = session?.user.id;
   const queryClient = useQueryClient();
+  useEffect(() => {
+    if (loading) return;
+    if (!userId) {
+      void clearDailyReminders();
+      return;
+    }
+    void planDailyReminders();
+  }, [loading, userId]);
   useEffect(() => {
     if (!userId) return;
     const options = momentsQuery(userId);
@@ -31,6 +40,7 @@ function AppServices() {
       if (state === 'active') {
         resumePhotoOutbox();
         resumeClipOutbox();
+        void planDailyReminders();
         void refreshPushTokenIfGranted().catch(() => undefined);
         void queryClient.fetchQuery(options).catch(() => undefined);
       }

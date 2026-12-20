@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { deleteMyAccount } from '@/features/jello/api';
 import { clearPhotoOutbox } from '@/features/jello/photoOutbox';
 import { clearClipOutbox } from '@/features/clips/outbox';
+import { clearDailyReminders } from '@/features/notifications/dailyReminder';
 import { supabase } from '@/lib/supabase';
 import { colors, radius, space } from '@/theme/tokens';
 
@@ -34,7 +35,7 @@ export default function DeleteAccountScreen() {
         }
       }
       const result = await deleteMyAccount(code);
-      await Promise.allSettled([clearPhotoOutbox(), clearClipOutbox()]);
+      await Promise.allSettled([clearPhotoOutbox(), clearClipOutbox(), clearDailyReminders()]);
       if (supabase) await supabase.auth.signOut({ scope: 'local' });
       else await signOut();
       router.replace('/auth/welcome');
