@@ -1,5 +1,5 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "local" },
   "build": {
     "development": {
       "developmentClient": true,
@@ -14,14 +14,33 @@
       "ios": { "simulator": true }
     },
     "preview": { "distribution": "internal" },
-    "production": { "autoIncrement": true }
+    "review-preview": {
+      "extends": "preview",
+      "environment": "production",
+      "autoIncrement": true
+    },
+    "production": {
+      "autoIncrement": true,
+      "ios": { "image": "macos-tahoe-26.6-xcode-27.2" }
+    },
+    "testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "environment": "production"
+    }
   },
   "submit": {
+    "testflight": {
+      "ios": {
+        "appleTeamId": "V3GLK46D7Z",
+        "ascAppId": "6829979463"
+      }
+    },
     "production": {
       "ios": {
         "appleTeamId": "V3GLK46D7Z",
         "ascAppId": "6829979463",
-        "appName": "Jello — Two Sides",
+        "appName": "Jello Rewind",
         "sku": "jello-two-sides-ios",
         "language": "en-US",
         "metadataPath": "./store.config.json"

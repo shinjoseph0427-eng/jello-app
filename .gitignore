@@ -9,6 +9,9 @@ dist/
 dist-web/
 dist-ios/
 .expo-export-check/
+.expo-web-check/
+.expo-review-ios/
+.ipa-audit-*/
 web-build/
 expo-env.d.ts
 
@@ -47,3 +50,7 @@ example
 /ios
 /android
 supabase/.temp/
+
+# local build outputs
+.expo-chain-check/
+dist-preview/

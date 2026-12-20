@@ -2,22 +2,28 @@
   "expo": {
     "name": "Jello",
     "slug": "jello-two-sides",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "orientation": "portrait",
-    "icon": "./assets/images/jello-app-icon.png",
+    "icon": "./assets/images/jello-thread-icon-1024.png",
     "scheme": "jello",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/jello-app-icon.png",
+      "icon": "./assets/images/jello-thread-icon-1024.png",
       "bundleIdentifier": "app.jello.twosides",
-      "associatedDomains": ["applinks:jello-two-sides.expo.app"],
+      "buildNumber": "45",
+      "associatedDomains": [
+        "applinks:jellotwosides.com",
+        "applinks:jello-two-sides.expo.app"
+      ],
       "supportsTablet": false,
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Jello uses the camera to create a Two Sides moment with a friend.",
+        "NSCameraUsageDescription": "Jello uses the camera so you can capture moments and share them with your friends.",
         "NSContactsUsageDescription": "Jello uses your contacts to help you invite friends. Contacts stay on your device and are not posted publicly.",
-        "NSPhotoLibraryAddUsageDescription": "Jello saves completed Two Sides moments when you choose to export them."
+        "NSMicrophoneUsageDescription": "Jello uses the microphone to record sound with your 3-second clips and voice messages. You can always record clips muted.",
+        "NSPhotoLibraryUsageDescription": "Jello lets you choose a video to share as a 3-second clip, or a photo for your profile.",
+        "NSPhotoLibraryAddUsageDescription": "Jello saves a Rewind to your photo library only when you choose to save it."
       }
     },
     "android": {
@@ -32,19 +38,46 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Jello Thread",
+      "shortName": "Jello",
+      "description": "How far can 3 seconds go? Record. Pass. Reveal."
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
       "expo-router",
-      "expo-dev-client",
+      [
+        "expo-dev-client",
+        {
+          "launchMode": "most-recent",
+          "skipOnboarding": true,
+          "showMenuAtLaunch": false
+        }
+      ],
       "expo-apple-authentication",
       "expo-web-browser",
       "expo-secure-store",
       "expo-contacts",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Jello lets you choose a video to share as a 3-second clip, or a photo for your profile.",
+          "cameraPermission": "Jello uses the camera so you can capture moments and share them with your friends.",
+          "microphonePermission": "Jello uses the microphone to record sound with your 3-second clips and voice messages. You can always record clips muted."
+        }
+      ],
+      [
         "expo-camera",
         {
-          "cameraPermission": "Jello uses the camera to create a Two Sides moment with a friend.",
+          "cameraPermission": "Jello uses the camera so you can capture moments and share them with your friends.",
+          "microphonePermission": "Jello uses the microphone to record sound with your 3-second clips and voice messages. You can always record clips muted.",
           "recordAudioAndroid": false
         }
       ],
@@ -52,45 +85,35 @@
         "expo-notifications",
         {
           "icon": "./assets/images/icon.png",
-          "color": "#FFB84D",
+          "color": "#D8C5A4",
           "defaultChannel": "moments"
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0B0C",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#100E0C"
         }
       ],
+      "expo-sharing",
       [
-        "expo-widgets",
+        "expo-audio",
         {
-          "bundleIdentifier": "app.jello.twosides.widgets",
-          "groupIdentifier": "group.app.jello.twosides",
-          "widgets": [
-            {
-              "name": "JelloMomentWidget",
-              "displayName": "Jello Two Sides",
-              "description": "Keep your latest completed moment close.",
-              "supportedFamilies": ["systemSmall", "systemMedium"],
-              "contentMarginsDisabled": true,
-              "ios": {
-                "supportedFamilies": ["systemSmall", "systemMedium"],
-                "contentMarginsDisabled": true
-              },
-              "android": null
-            }
-          ]
+          "microphonePermission": "Jello uses the microphone to record sound with your 3-second clips and voice messages. You can always record clips muted.",
+          "recordAudioAndroid": true,
+          "enableBackgroundRecording": false,
+          "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
+      "supportEmail": "jelloapp.support@gmail.com",
       "router": {},
       "eas": {
         "projectId": "307a90b0-4ac0-4b74-9434-9eb4fba5a459"
