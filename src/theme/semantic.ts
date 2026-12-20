@@ -1,4 +1,7 @@
-import { PlatformColor } from 'react-native';
+import { Platform, PlatformColor } from 'react-native';
+
+// PlatformColor exists only on iOS/Android; the website (static web export) gets plain colours.
+const system = (name: string, web: string) => (Platform.OS === 'web' ? web : PlatformColor(name));
 
 type ForegroundRoles = {
   primary: string;
@@ -38,11 +41,11 @@ export const foreground: Record<'ambient' | 'light' | 'media', ForegroundRoles> 
 
 /** Apple semantic colors for components rendered on an adaptive system surface. */
 export const systemForeground = {
-  primary: PlatformColor('labelColor'),
-  secondary: PlatformColor('secondaryLabelColor'),
-  tertiary: PlatformColor('tertiaryLabelColor'),
-  placeholder: PlatformColor('placeholderTextColor'),
-  separator: PlatformColor('separatorColor'),
+  primary: system('labelColor', '#191A1D'),
+  secondary: system('secondaryLabelColor', '#55585F'),
+  tertiary: system('tertiaryLabelColor', '#696D75'),
+  placeholder: system('placeholderTextColor', '#777A80'),
+  separator: system('separatorColor', '#D9DBDF'),
 } as const;
 
 export const controlState = {

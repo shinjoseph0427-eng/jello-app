@@ -9,6 +9,8 @@ import UIKit
 //   makeLoop      – forward-then-reverse "Loop" clip, encoded frame by frame (silent)
 //   posterFrame   – a JPEG still from the clip, orientation applied
 //   composeRewind – joins clips into one 9:16 video with fades and text overlays
+//   composeCollage – the Thread's collage as one 3-second 9:16 video, every moment moving at once
+//   sceneBrightness – how bright the camera sees the scene (EV100), from its live auto-exposure
 
 final class MediaError: GenericException<String> {
   override var reason: String { param }
@@ -17,6 +19,21 @@ final class MediaError: GenericException<String> {
 struct RewindClipInput: Record {
   @Field var uri: String = ""
   @Field var caption: String?
+}
+
+struct CollageClipInput: Record {
+  @Field var uri: String = ""
+  // Tile frame on the 1080×1920 canvas, in pixels (laid out by the app's collage engine).
+  @Field var x: Double = 0
+  @Field var y: Double = 0
+  @Field var width: Double = 0
+  @Field var height: Double = 0
+}
+
+struct CollageOptions: Record {
+  @Field var title: String?
+  @Field var subtitle: String?
+  @Field var durationMs: Double = 3000
 }
 
 struct RewindOptions: Record {
@@ -268,6 +285,95 @@ public final class JelloMediaModule: Module {
       let output = try outputURL("jpg")
       try data.write(to: output)
       return ["uri": output.absoluteString, "width": image.width, "height": image.height, "bytes": data.count]
+    }
+
+    // EV100 of what the camera is looking at right now, read from the running session's
+    // auto-exposure (aperture, shutter, ISO). Nil when no camera is active. ~<5 means dim.
+    Function("sceneBrightness") { (front: Bool) -> Double? in
+      guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back) else { return nil }
+      let seconds = CMTimeGetSeconds(device.exposureDuration)
+      let iso = Double(device.iso)
+      let aperture = Double(device.lensAperture)
+      guard seconds.isFinite, seconds > 0, iso > 0, aperture > 0 else { return nil }
+      return log2(aperture * aperture / seconds) - log2(iso / 100)
+    }
+
+    // Living Collage: each moment on its own track, cropped to fill its tile, all playing at
+    // once for `durationMs` (shorter clips repeat). Silent; warm neutral page; small wordmark.
+    AsyncFunction("composeCollage") { (clips: [CollageClipInput], options: CollageOptions) async throws -> [String: Any] in
+      guard !clips.isEmpty, clips.count <= 9 else { throw MediaError("A collage needs 1 to 9 moments") }
+      let total = CMTime(value: CMTimeValue(max(1000, min(6000, options.durationMs))), timescale: 1000)
+      let composition = AVMutableComposition()
+      var layers: [AVMutableVideoCompositionLayerInstruction] = []
+      for clip in clips {
+        let asset = AVURLAsset(url: try fileURL(clip.uri))
+        guard let source = try await asset.loadTracks(withMediaType: .video).first,
+              let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+        let length = try await asset.load(.duration)
+        guard length > .zero else { continue }
+        var cursor = CMTime.zero
+        while cursor < total {
+          let piece = CMTimeMinimum(length, total - cursor)
+          try track.insertTimeRange(CMTimeRange(start: .zero, duration: piece), of: source, at: cursor)
+          cursor = cursor + piece
+        }
+        // Orient, then scale to *fill* the tile and centre it; the crop keeps it inside the tile.
+        let (natural, preferred) = try await source.load(.naturalSize, .preferredTransform)
+        let oriented = CGRect(origin: .zero, size: natural).applying(preferred)
+        let upright = preferred.concatenating(CGAffineTransform(translationX: -oriented.minX, y: -oriented.minY))
+        let size = CGSize(width: abs(oriented.width), height: abs(oriented.height))
+        let tile = CGRect(x: clip.x, y: clip.y, width: clip.width, height: clip.height)
+        let scale = max(tile.width / size.width, tile.height / size.height)
+        let visible = CGRect(x: (size.width - tile.width / scale) / 2, y: (size.height - tile.height / scale) / 2,
+                             width: tile.width / scale, height: tile.height / scale)
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
+        // Crop is in the track's own (pre-transform) space: map the visible upright area back.
+        layer.setCropRectangle(visible.applying(upright.inverted()).standardized, at: .zero)
+        layer.setTransform(upright
+          .concatenating(CGAffineTransform(translationX: -visible.minX, y: -visible.minY))
+          .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+          .concatenating(CGAffineTransform(translationX: tile.minX, y: tile.minY)), at: .zero)
+        layers.append(layer)
+      }
+      guard !layers.isEmpty else { throw MediaError("These clips couldn’t be read") }
+
+      let instruction = AVMutableVideoCompositionInstruction()
+      instruction.timeRange = CMTimeRange(start: .zero, duration: total)
+      instruction.backgroundColor = UIColor(red: 0.98, green: 0.976, blue: 0.965, alpha: 1).cgColor
+      instruction.layerInstructions = layers
+      let videoComposition = AVMutableVideoComposition()
+      videoComposition.renderSize = renderSize
+      videoComposition.frameDuration = CMTime(value: 1, timescale: 30)
+      videoComposition.instructions = [instruction]
+
+      let frame = CGRect(origin: .zero, size: renderSize)
+      let parent = CALayer()
+      parent.frame = frame
+      parent.isGeometryFlipped = true
+      let videoLayer = CALayer()
+      videoLayer.frame = frame
+      parent.addSublayer(videoLayer)
+      let ink = UIColor(red: 0.09, green: 0.09, blue: 0.09, alpha: 1).cgColor
+      let top = clips.map { $0.y }.min() ?? 400
+      let bottom = clips.map { $0.y + $0.height }.max() ?? 1500
+      if let title = options.title, !title.isEmpty {
+        let titleLayer = textLayer(title, size: 60, weight: .bold, frame: CGRect(x: 72, y: max(80, top - 170), width: renderSize.width - 144, height: 90))
+        titleLayer.foregroundColor = ink
+        parent.addSublayer(titleLayer)
+      }
+      if let subtitle = options.subtitle, !subtitle.isEmpty {
+        let subtitleLayer = textLayer(subtitle, size: 32, weight: .semibold, frame: CGRect(x: 72, y: min(renderSize.height - 160, bottom + 36), width: renderSize.width - 144, height: 56))
+        subtitleLayer.foregroundColor = UIColor(red: 0.44, green: 0.43, blue: 0.41, alpha: 1).cgColor
+        parent.addSublayer(subtitleLayer)
+      }
+      let mark = textLayer("jello.", size: 28, weight: .semibold, frame: CGRect(x: 72, y: renderSize.height - 110, width: 200, height: 50))
+      mark.foregroundColor = ink
+      mark.opacity = 0.7
+      parent.addSublayer(mark)
+      videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: videoLayer, in: parent)
+
+      let output = try await export(composition, preset: AVAssetExportPreset1920x1080, videoComposition: videoComposition)
+      return ["uri": output.absoluteString, "durationMs": Int((total.seconds * 1000).rounded())]
     }
 
     AsyncFunction("composeRewind") { (clips: [RewindClipInput], options: RewindOptions) async throws -> [String: Any] in

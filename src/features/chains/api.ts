@@ -35,7 +35,11 @@ export type ChainSummary = {
   can_add?: boolean;
   /** You were passed this and haven't joined yet. */
   invited?: boolean;
+  /** Up to 6 moments in reading order for the feed collage (older servers leave this out). */
+  previews?: ChainPreview[];
 };
+export type ChainPreview = Pick<ChainContribution, 'id' | 'owner_id' | 'display_name' | 'avatar_path' | 'position' | 'storage_path' | 'poster_path' | 'capture_mode'>
+  & { video_url?: string; poster_url?: string };
 export type ChainInvite = { chain_id: string; chain_title: string; prompt_key: ChainPromptKey; instruction: string; inviter_name: string; expires_at: string };
 
 function client() { if (!supabase) throw new Error('Supabase is not configured.'); return supabase; }
@@ -96,10 +100,17 @@ export async function listMyChains(): Promise<ChainSummary[]> {
   const rows = await rpc<ChainSummary[]>('list_my_chains') ?? [];
   // Covers are posters; the clip itself sits next to it with the same name (.mp4).
   const videoOf = (path: string) => path.replace(/\.jpg$/, '.mp4');
-  const urls = await clipSignedUrls(rows.flatMap((item) => item.cover_path ? [item.cover_path, videoOf(item.cover_path)] : []));
+  // One signing request for every cover and preview on the page.
+  const urls = await clipSignedUrls(rows.flatMap((item) => [
+    ...(item.cover_path ? [item.cover_path, videoOf(item.cover_path)] : []),
+    ...(item.previews ?? []).flatMap((clip) => [clip.storage_path, clip.poster_path]),
+  ]));
   return rows.map((item) => ({
     ...item,
     cover_url: item.cover_path ? urls.get(item.cover_path) : undefined,
     cover_video_url: item.cover_path ? urls.get(videoOf(item.cover_path)) : undefined,
+    // Same rule as getChain: a clip storage refuses to sign (reported, taken down) is left out.
+    previews: item.previews?.map((clip) => ({ ...clip, video_url: urls.get(clip.storage_path), poster_url: urls.get(clip.poster_path) }))
+      .filter((clip) => Boolean(clip.video_url)),
   }));
 }

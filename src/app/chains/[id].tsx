@@ -21,7 +21,8 @@ import {
 } from '@/features/chains/api';
 import { chainPrompt } from '@/features/chains/prompts';
 import { promptBlock, promptReportMedia } from '@/features/clips/safety';
-import { clipMediaAvailable, composeRewind } from '@/features/clips/media';
+import { clipMediaAvailable, collageExportAvailable, composeCollage, composeRewind } from '@/features/clips/media';
+import { collageFrames, collageLayout } from '@/features/chains/collage';
 import { MAX_AUTOPLAY, useAutoplayAllowed } from '@/features/playback/autoplay';
 import { playableIds, ThreadCollage } from '@/components/thread/ThreadCollage';
 import { markThreadSeen } from '@/features/chains/seen';
@@ -304,15 +305,33 @@ export default function ChainDetailScreen() {
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
-  const save = async () => {
+  // Save & share: the classic one-after-another video, or (newer builds) the Living Collage.
+  const save = () => {
+    if (exporting) return;
+    if (!collageExportAvailable()) { void saveAs('sequence'); return; }
+    Alert.alert('Save & share', undefined, [
+      { text: 'Living Collage', onPress: () => void saveAs('collage') },
+      { text: 'One after another', onPress: () => void saveAs('sequence') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+  const saveAs = async (style: 'collage' | 'sequence') => {
     if (exporting) return;
     if (!clipMediaAvailable()) return Alert.alert('Update needed', 'Update jello to save this Thread.');
-    const clips = data.contributions.filter((clip) => clip.exportable && clip.video_url);
-    const left = data.contributions.length - clips.length;
-    if (clips.length < 2) return Alert.alert('Not enough moments', 'At least two people need to allow saving.');
+    // A saved Thread is the whole Thread: every moment's owner must allow saving. Nothing is
+    // ever dropped quietly; if anyone hasn't allowed it, say who and stop.
+    const clips = data.contributions.filter((clip) => clip.video_url);
+    const blocked = data.contributions.filter((clip) => !clip.exportable);
+    if (blocked.length) {
+      const names = [...new Set(blocked.map((clip) => clip.owner_id === me ? 'you' : clip.display_name))];
+      return Alert.alert('Can’t save the whole Thread yet',
+        `${names.join(', ')} ${names.length === 1 && names[0] !== 'you' ? 'hasn’t' : 'haven’t'} allowed saving their moment. A saved Thread includes everyone, so it can only be saved once every moment is allowed. Long-press your own moment to change yours.`);
+    }
+    if (clips.length < data.contributions.length) return Alert.alert('Couldn’t load every moment', 'Check your connection and try again.');
+    if (clips.length < 2) return Alert.alert('Not enough moments', 'A saved Thread needs at least two moments.');
     const run = async () => {
       setExporting(true);
-      track('thread_export_started', { clips: clips.length });
+      track('thread_export_started', { clips: clips.length, style });
       const folder = new Directory(Paths.cache, `chain-${id}`);
       try {
         folder.create({ intermediates: true, idempotent: true });
@@ -320,9 +339,21 @@ export default function ChainDetailScreen() {
           uri: (await File.downloadFileAsync(clip.video_url!, new File(folder, `${index}.mp4`), { idempotent: true })).uri,
           caption: clip.display_name,
         })));
-        // Classic Thread: clips in order, each with its own aspect ratio. Loops are already
-        // forward-and-reverse in the file, so they're joined as they are.
-        const result = await composeRewind(local, { title: data.title, subtitle: dateLabel(data.created_at), closing: 'jello.\nMemories that move.' });
+        let result: { uri: string };
+        if (style === 'collage') {
+          // Living Collage: the album's layout on a 1080×1920 page, every moment moving at once.
+          const layout = collageLayout(Math.min(local.length, 9));
+          const width = 1080 - 72 * 2;
+          const { height, frames } = collageFrames(layout, width, 12);
+          const top = Math.round((1920 - height) / 2);
+          result = await composeCollage(frames.map((frame, index) => ({
+            uri: local[index]!.uri, x: 72 + frame.left, y: top + frame.top, width: frame.width, height: frame.height,
+          })), { title: data.title, subtitle: `${local.length} moments · ${dateLabel(data.created_at)}`, durationMs: 3000 });
+        } else {
+          // Classic Thread: clips in order, each with its own aspect ratio. Loops are already
+          // forward-and-reverse in the file, so they're joined as they are.
+          result = await composeRewind(local, { title: data.title, subtitle: dateLabel(data.created_at), closing: 'jello.\nMemories that move.' });
+        }
         track('chain_exported', { clips: local.length });
         track('thread_export_completed', { clips: local.length });
         if (await Sharing.isAvailableAsync()) {
@@ -337,12 +368,7 @@ export default function ChainDetailScreen() {
         setExporting(false);
       }
     };
-    if (left > 0)
-      Alert.alert('Some moments stay private', `${left} ${left === 1 ? 'person hasn’t' : 'people haven’t'} allowed saving. Their moments are left out.`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Continue', onPress: () => void run() },
-      ]);
-    else void run();
+    void run();
   };
 
   const tileWidth = (Math.min(width, 560) - space.lg * 2 - GAP) / 2;

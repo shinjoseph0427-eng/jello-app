@@ -32,10 +32,8 @@ import { listFriends, type Friend } from '@/features/jello/api';
 import { listMyChains, type Chain } from '@/features/chains/api';
 import { summaryCanAdd, withMyMomentSent } from '@/features/chains/rules';
 import { videoSharingAvailable } from '@/features/clips/api';
-import {
-  CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, LOOP_SOURCE_MS, loopAvailable, makeLoop, prepareClip,
-  type ClipPoster, type PreparedClip,
-} from '@/features/clips/media';
+import { CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, LOOP_SOURCE_MS, loopAvailable, makeLoop, prepareClip,
+  type ClipPoster, type PreparedClip, sceneBrightness, sceneBrightnessAvailable } from '@/features/clips/media';
 import { clipQueueErrorMessage, enqueueClip, type ClipDestinations } from '@/features/clips/outbox';
 import { markSharedToday } from '@/features/notifications/dailyReminder';
 import { track } from '@/lib/analytics';
@@ -198,10 +196,21 @@ export default function CameraScreen() {
   // Light: the flashlight on the back camera; on the selfie camera the screen edges glow like a ring light.
   const [light, setLight] = useState(false);
   const selfieLight = light && facing === 'front' && !captured;
-  // The light button only appears when it's dark out. The camera API gives no brightness
-  // reading, so "dark" is evening/night by the phone's clock (checked every minute).
-  const [dark, setDark] = useState(isDarkHour);
-  useEffect(() => { const timer = setInterval(() => setDark(isDarkHour()), 60_000); return () => clearInterval(timer); }, []);
+  // The light button only appears when it's dark. Builds with sceneBrightness read the camera's
+  // live exposure (EV100) every 1.5 s, with a gap between on/off so it doesn't flicker; older
+  // builds fall back to evening hours by the phone's clock.
+  const [dark, setDark] = useState(() => !sceneBrightnessAvailable() && isDarkHour());
+  useEffect(() => {
+    if (!cameraReady || captured) return;
+    const check = () => {
+      if (!sceneBrightnessAvailable()) { setDark(isDarkHour()); return; }
+      const ev = sceneBrightness(facing === 'front');
+      if (ev === null) return;
+      setDark((was) => (was ? ev < 6 : ev < 4.5));
+    };
+    const timer = setInterval(check, 1500);
+    return () => clearInterval(timer);
+  }, [cameraReady, captured, facing]);
   // Zoom buttons stay hidden at 1x; zooming shows them, and they fade out 2.5 s after the last change.
   const [idleZoom, setIdleZoom] = useState(1);
   useEffect(() => {

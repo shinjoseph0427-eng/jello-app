@@ -82,16 +82,17 @@ const ThreadCard = memo(function ThreadCard({ chain, width, active, autoplay, on
   chain: ChainSummary; width: number; active: boolean; autoplay: boolean; onWarm: (id: string) => void;
 }) {
   // The album itself (posters, people). Cached and shared with the detail screen.
-  const detail = useQuery({ queryKey: ['chain', chain.id], queryFn: () => getChain(chain.id), staleTime: 30_000 });
+  // The list already carries up to 6 moments per Thread; only an older server needs the per-card fetch.
+  const detail = useQuery({ queryKey: ['chain', chain.id], queryFn: () => getChain(chain.id), staleTime: 30_000, enabled: chain.previews === undefined });
   useSeenVersion();
-  const clips = useMemo(() => detail.data?.contributions ?? [], [detail.data]);
+  const clips = useMemo(() => chain.previews ?? detail.data?.contributions ?? [], [chain.previews, detail.data]);
   const count = chain.contribution_count;
   const yourTurn = isYourTurn(chain);
   const complete = chain.status === 'completed';
   const expired = chain.status === 'ended';
   const fresh = !complete && hasNewMoments(chain.id, count);
   const status = complete ? 'Complete' : expired ? 'Expired' : yourTurn ? 'Your turn' : fresh ? 'New moment' : count ? 'In progress' : 'Waiting';
-    const playing = useMemo(() => (active && autoplay ? playableIds(clips, MAX_AUTOPLAY) : NO_PLAY), [active, autoplay, clips]);
+    const playing = useMemo(() => (active && autoplay ? playableIds(clips, MAX_AUTOPLAY, count) : NO_PLAY), [active, autoplay, clips, count]);
   const open = () => router.push({ pathname: '/chains/[id]', params: { id: chain.id } });
   const progressText = complete ? `${count} moments · Complete` : `${count} of ${chain.target_count} moments`;
 
@@ -109,7 +110,7 @@ const ThreadCard = memo(function ThreadCard({ chain, width, active, autoplay, on
     ) : (
       <View style={styles.album}>
         {clips.length
-          ? <ThreadCollage clips={clips} width={width} playingIds={playing} accessibilityLabel={`${clips.length} moments`} />
+          ? <ThreadCollage clips={clips} total={count} width={width} playingIds={playing} accessibilityLabel={`${clips.length} moments`} />
           : <View style={{ width, height: width * 0.62 }}>
             {chain.cover_url ? <Image source={imageSource(chain.cover_url, chain.cover_path ?? undefined)} cachePolicy="memory-disk" recyclingKey={chain.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
           </View>}

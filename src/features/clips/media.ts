@@ -18,7 +18,12 @@ type JelloMediaModule = {
   posterFrame(uri: string): Promise<ClipPoster>;
   makeLoop?(uri: string, sourceMs: number): Promise<PreparedClip>;
   composeRewind(clips: RewindClip[], options: RewindOptions): Promise<{ uri: string; durationMs: number }>;
+  // Added with Living Collage; older builds don't have them.
+  composeCollage?(clips: CollageClipFrame[], options: CollageOptions): Promise<{ uri: string; durationMs: number }>;
+  sceneBrightness?(front: boolean): number | null;
 };
+export type CollageClipFrame = { uri: string; x: number; y: number; width: number; height: number };
+export type CollageOptions = { title?: string; subtitle?: string; durationMs?: number };
 
 const native = requireOptionalNativeModule<JelloMediaModule>('JelloMedia');
 
@@ -46,4 +51,18 @@ export function makeLoop(uri: string) {
   const media = module();
   if (!media.makeLoop) throw new ClipMediaUnavailableError();
   return media.makeLoop(uri, LOOP_SOURCE_MS);
+}
+
+export const collageExportAvailable = () => typeof native?.composeCollage === 'function';
+/** Renders the collage as one 3-second 1080×1920 video, every moment moving at once (silent). */
+export function composeCollage(clips: CollageClipFrame[], options: CollageOptions) {
+  const media = module();
+  if (!media.composeCollage) throw new ClipMediaUnavailableError();
+  return media.composeCollage(clips, options);
+}
+
+export const sceneBrightnessAvailable = () => typeof native?.sceneBrightness === 'function';
+/** EV100 the running camera is exposing for; lower is darker (~<5 is a dim room). Null if unknown. */
+export function sceneBrightness(front: boolean) {
+  try { return native?.sceneBrightness?.(front) ?? null; } catch { return null; }
 }

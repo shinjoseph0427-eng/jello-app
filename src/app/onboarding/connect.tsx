@@ -1,5 +1,4 @@
 import { GlassCapsule } from '@/components/GlassCapsule';
-import { INK_GLASS } from '@/components/thread/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
