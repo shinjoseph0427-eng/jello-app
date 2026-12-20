@@ -31,12 +31,12 @@ export default function MoreScreen() {
 
 const styles = StyleSheet.create({
   content: { flex: 1, paddingTop: 22, paddingHorizontal: space.lg },
-  wordmark: { color: '#171717', fontSize: 31, lineHeight: 35, fontWeight: '900', letterSpacing: -2 },
+  wordmark: { color: '#FFFFFF', fontSize: 31, lineHeight: 35, fontWeight: '900', letterSpacing: -2 },
   title: { color: colors.text, fontSize: 15, marginTop: 5, marginBottom: 28 },
-  menu: { borderRadius: radius.lg, backgroundColor: '#FFFFFF', paddingHorizontal: space.md, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2' },
+  menu: { borderRadius: radius.lg, backgroundColor: '#17171970', paddingHorizontal: space.md, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF24' },
   row: { minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: 13 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#FFFFFF1A' },
-  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEECE7' },
+  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF1F' },
   copy: { flex: 1 }, label: { color: colors.text, fontSize: 18, fontWeight: '600' },
   detail: { color: colors.text, fontSize: 13, lineHeight: 18, marginTop: 3 }, pressed: { opacity: 0.62 },
 });

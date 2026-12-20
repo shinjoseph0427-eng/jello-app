@@ -28,5 +28,5 @@ const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: '#000000D9', alignItems: 'center', justifyContent: 'center', gap: 18, padding: 32 },
   emoji: { fontSize: 72 },
   title: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center' },
-  copy: { color: '#FFFFFFB3', fontSize: 16, textAlign: 'center', marginTop: 6 },
+  copy: { color: '#FFFFFFD0', fontSize: 16, textAlign: 'center', marginTop: 6 },
 });

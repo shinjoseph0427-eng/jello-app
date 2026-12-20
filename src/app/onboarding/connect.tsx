@@ -115,6 +115,7 @@ export default function ConnectScreen() {
           <Text style={styles.label}>Search by username</Text>
           <View style={styles.field}>
             <TextInput value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} placeholder="Name or @username"
+              keyboardAppearance="dark"
               placeholderTextColor={colors.secondary} autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={styles.input} />
             {searching ? <ActivityIndicator color={colors.text} /> : (
               <Pressable accessibilityRole="button" onPress={() => void search()} hitSlop={8}><Text style={styles.action}>Search</Text></Pressable>
@@ -142,6 +143,7 @@ export default function ConnectScreen() {
           <Text style={styles.label}>Got an invite link?</Text>
           <View style={styles.field}>
             <TextInput value={link} onChangeText={setLink} onSubmitEditing={openLink} placeholder="Paste it here"
+              keyboardAppearance="dark"
               placeholderTextColor={colors.secondary} autoCapitalize="none" autoCorrect={false} style={styles.input} />
             <Pressable accessibilityRole="button" disabled={!link.trim()} onPress={openLink} hitSlop={8}>
               <Text style={[styles.action, !link.trim() && styles.dim]}>Join</Text>

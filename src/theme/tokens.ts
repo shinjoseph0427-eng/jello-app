@@ -1,7 +1,7 @@
 import { Platform, StyleSheet, type TextStyle } from 'react-native';
 import { AppTheme } from './AppTheme';
 
-export const colors = { canvas: AppTheme.ambient, surface: AppTheme.surface, raised: AppTheme.elevated, text: AppTheme.foreground, secondary: AppTheme.secondary, hairline: AppTheme.separator, apricot: AppTheme.accent, peach: '#7A766F', lavender: '#55524D', success: '#377A52', danger: '#B7433C' } as const;
+export const colors = { canvas: AppTheme.ambient, surface: AppTheme.surface, raised: AppTheme.elevated, text: AppTheme.foreground, secondary: AppTheme.secondary, hairline: AppTheme.separator, apricot: AppTheme.accent, peach: '#B4AA98', lavender: '#A7ACA4', success: '#B9D2BD', danger: '#FFB4AE' } as const;
 export const space = { xs: 6, sm: 10, md: 16, lg: 24, xl: 32 } as const;
 export const radius = { sm: 12, md: 20, lg: 30, pill: 999 } as const;
 export const roundedLabelFont = 'System';
@@ -31,4 +31,4 @@ export const type: Record<'display' | 'title' | 'headline' | 'body' | 'caption' 
 };
 
 /** Lighter neutral for non-essential text only (fails AA on paper for body copy). */
-export const tertiaryText = '#96938E';
+export const tertiaryText = AppTheme.tertiary;

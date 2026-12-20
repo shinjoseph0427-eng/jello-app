@@ -6,7 +6,6 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { AmbientBackground } from '@/components/AmbientBackground';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import { useAuth } from '@/features/auth/AuthProvider';
@@ -76,7 +75,6 @@ export default function NotificationOnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <AmbientBackground />
       <Stack.Screen options={{ gestureEnabled: isReask, animation: isReask ? 'slide_from_bottom' : 'fade' }} />
       {checking ? <View style={styles.center}><ActivityIndicator color="#171717" /></View> : <>
         <View style={styles.center}>

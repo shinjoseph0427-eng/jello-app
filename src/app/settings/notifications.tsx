@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, AppState, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
 import { SettingsAction } from '@/components/SettingsAction';
+import { NativeNotificationForm, nativeNotificationFormAvailable } from '@/components/NativeNotificationForm';
 import { getNotificationPreferences, setNotificationPreference, type NotificationCategory } from '@/features/clips/api';
 import { enablePushNotifications, pushPermissionStatus } from '@/features/notifications/push';
 import { dailyReminderEnabled, setDailyReminderEnabled } from '@/features/notifications/dailyReminder';
@@ -65,13 +66,28 @@ export default function NotificationSettingsScreen() {
       .finally(() => void queryClient.invalidateQueries({ queryKey: ['notification-preferences'] }));
   };
 
+  const nativeCategories = categories.map((category) => ({ ...category, enabled: enabled(category.value) }));
+
   return <Screen>
     <View style={styles.header}>
       <SettingsAction label="Back" icon="chevron.left" onPress={() => router.back()} />
       <Text style={styles.title}>Notifications</Text>
       <View style={styles.spacer} />
     </View>
-    <ScrollView contentContainerStyle={styles.content}>
+    {nativeNotificationFormAvailable ? <NativeNotificationForm
+      status={status}
+      busy={busy}
+      reminder={reminder}
+      autoplay={autoplay}
+      categories={nativeCategories}
+      preferencesReady={Boolean(preferences.data)}
+      preferencesError={preferences.isError}
+      onPermission={() => void changePermission()}
+      onOpenSettings={() => void Linking.openSettings()}
+      onReminder={toggleReminder}
+      onAutoplay={setAutoplayEnabled}
+      onCategory={toggle}
+    /> : <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.row}>
         <Text style={styles.label}>Push notifications</Text>
         <Switch accessibilityLabel="Push notifications" disabled={!status || busy}
@@ -111,7 +127,7 @@ export default function NotificationSettingsScreen() {
         </View>
       ))}
       <Text style={styles.note}>Turning a type off stops its push alerts. You’ll still see it in your inbox.</Text>
-    </ScrollView>
+    </ScrollView>}
   </Screen>;
 }
 

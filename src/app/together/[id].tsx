@@ -295,5 +295,5 @@ const styles = StyleSheet.create({
   reactionOn: { backgroundColor: '#FFFFFF2E', borderWidth: 1, borderColor: '#FFFFFF66' },
   reactionEmoji: { fontSize: 20 },
   reactionCount: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  reactedBy: { color: '#FFFFFF99', fontSize: 12, textAlign: 'center', paddingHorizontal: space.lg, paddingBottom: 12 },
+  reactedBy: { color: '#FFFFFFCC', fontSize: 12, textAlign: 'center', paddingHorizontal: space.lg, paddingBottom: 12 },
 });

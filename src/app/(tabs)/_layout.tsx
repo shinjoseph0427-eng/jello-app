@@ -5,6 +5,7 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View }
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassCapsule } from '@/components/GlassCapsule';
+import { NativeGlassGroup } from '@/components/NativeGlassGroup';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 // Selected tabs keep the glass, tinted to ink so they read clearly against unselected ones.
@@ -24,7 +25,7 @@ export default function TabLayout() {
     router.navigate(route);
   };
 
-  if (loading || profileLoading) return <View style={styles.loading}><ActivityIndicator color="#171717" /></View>;
+  if (loading || profileLoading) return <View style={styles.loading}><ActivityIndicator color="#FFFFFF" /></View>;
   if (!session) return <Redirect href="/auth/welcome" />;
   if (!profile?.username_completed) return <Redirect href="/onboarding/profile" />;
 
@@ -40,12 +41,13 @@ export default function TabLayout() {
           if (!event.defaultPrevented && active !== name) navigation.navigate(name);
         };
         return <View style={[styles.dock, active === 'index' && styles.cameraDock, { paddingBottom: Math.max(bottom, 12) }]}>
+          <NativeGlassGroup spacing={10}>
           <View style={styles.controls}>
             <Pressable accessibilityRole="tab" accessibilityLabel="Notifications"
               accessibilityState={{ selected: active === 'notifications' }}
               onPress={() => selectTab('notifications')} style={styles.circle}>
               <GlassCapsule interactive tintColor={active === 'notifications' ? ACTIVE_GLASS : undefined} />
-              <SymbolView name={active === 'notifications' ? 'bell.fill' : 'bell'} size={22} tintColor={active === 'notifications' ? '#FFFFFF' : '#171717'} fallback={<Text style={styles.label}>{'\u{1F514}\uFE0E'}</Text>} />
+              <SymbolView name={active === 'notifications' ? 'bell.fill' : 'bell'} size={22} tintColor="#FFFFFF" fallback={<Text style={styles.label}>{'\u{1F514}\uFE0E'}</Text>} />
             </Pressable>
             <View style={styles.pill}>
               <GlassCapsule />
@@ -63,6 +65,7 @@ export default function TabLayout() {
               <Text style={styles.icon}>+</Text>
             </Pressable>
           </View>
+          </NativeGlassGroup>
         </View>;
       }}>
       <Tabs.Screen name="index" />
@@ -77,6 +80,7 @@ export default function TabLayout() {
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill}
           onPress={() => setMenuOpen(false)} />
         <View style={styles.menu}>
+          <GlassCapsule radius={24} />
           {([{ label: 'new group', route: '/chains/new' }, { label: 'friends', route: '/friends' }, { label: 'settings', route: '/profile' }] as const).map(({ label, route }) => (
             <Pressable key={route} accessibilityRole="button" style={styles.menuAction} onPress={() => {
               if (pendingMenuRoute.current) return;
@@ -84,7 +88,7 @@ export default function TabLayout() {
               setMenuOpen(false);
               if (Platform.OS !== 'ios') requestAnimationFrame(openPendingMenuRoute);
             }}>
-              <Text style={styles.selectedLabel}>{label}</Text>
+              <Text style={styles.menuLabel}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -94,18 +98,18 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF9F6' },
-  dock: { backgroundColor: '#FAF9F6', paddingTop: 6, paddingHorizontal: 18 },
-  cameraDock: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: 'transparent' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#4F5149' },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20, backgroundColor: 'transparent', paddingTop: 8, paddingHorizontal: 18 },
+  cameraDock: { backgroundColor: 'transparent' },
   controls: { width: '100%', maxWidth: 400, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   circle: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   pill: { flex: 1, maxWidth: 204, minHeight: 48, flexDirection: 'row', padding: 4, borderRadius: 999 },
   segment: { flex: 1, minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  label: { color: '#55524D', fontSize: 15, fontWeight: '600' },
+  label: { color: '#FFFFFFD9', fontSize: 15, fontWeight: '600' },
   activeLabel: { color: '#FFFFFF', fontWeight: '700' },
-  selectedLabel: { color: '#171717', fontSize: 15, fontWeight: '700' },
-  icon: { color: '#171717', fontSize: 29, lineHeight: 34 },
+  icon: { color: '#FFFFFF', fontSize: 29, lineHeight: 34 },
   menuLayout: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', paddingHorizontal: 18 },
-  menu: { width: 188, borderRadius: 24, backgroundColor: '#FFFFFF', borderColor: '#DDD9D2', borderWidth: StyleSheet.hairlineWidth, padding: 8 },
+  menu: { width: 188, borderRadius: 24, overflow: 'hidden', borderColor: '#FFFFFF40', borderWidth: StyleSheet.hairlineWidth, padding: 8 },
+  menuLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   menuAction: { minHeight: 48, paddingHorizontal: 14, justifyContent: 'center' },
 });

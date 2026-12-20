@@ -2,7 +2,6 @@ import { GlassCapsule } from '@/components/GlassCapsule';
 import { INK_GLASS } from '@/components/thread/ui';
 import * as Contacts from 'expo-contacts/legacy';
 import * as Haptics from 'expo-haptics';
-import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -21,7 +20,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { AmbientBackground } from '@/components/AmbientBackground';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { personalInviteUrl } from '@/features/invites/shareInvite';
@@ -29,8 +27,6 @@ import { personalInviteUrl } from '@/features/invites/shareInvite';
 // Onboarding step: invite up to five close people straight from Contacts.
 // Contacts stay on the device; tapping Invite opens Messages with a personal Jello invite link.
 const SLOT_COUNT = 5;
-const GLASS_TINT = 'rgba(23, 23, 23, 0.88)'; // ink tint over Apple Liquid Glass
-const liquidGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
 const INK = '#171717';
 const BG = '#FAF9F6';
 
@@ -165,7 +161,6 @@ export default function InviteOnboardingScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <AmbientBackground />
       <Stack.Screen options={{ gestureEnabled: false, contentStyle: { backgroundColor: BG } }} />
       <View style={styles.topBar}>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={next}>
@@ -222,22 +217,13 @@ export default function InviteOnboardingScreen() {
                   onPress={() => void invite(item)}
                   style={({ pressed }) => [
                     styles.inviteButton,
-                    !liquidGlass && !done && styles.inviteFallback,
+                    !done && styles.inviteFallback,
                     done && styles.inviteDone,
                     !done && left <= 0 && styles.inviteOff,
                     pressed && styles.pressed,
                   ]}
                 >
-                  {!done && liquidGlass && (
-                    <GlassView
-                      pointerEvents="none"
-                      glassEffectStyle="regular"
-                      tintColor={GLASS_TINT}
-                      colorScheme="dark"
-                      isInteractive
-                      style={styles.inviteGlass}
-                    />
-                  )}
+                  {!done && <GlassCapsule interactive tintColor={INK_GLASS} radius={21} />}
                   {busyId === item.id
                     ? <ActivityIndicator color="#FFFFFF" />
                     : <Text style={[styles.inviteText, done && styles.inviteDoneText]}>{done ? 'Invited' : '+ Invite'}</Text>}

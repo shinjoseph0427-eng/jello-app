@@ -147,7 +147,8 @@ export default function ChainPreview() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },
   loading: { marginTop: 200 },
-  empty: { color: '#FFFFFFB3', textAlign: 'center', marginTop: 200, paddingHorizontal: 32 },
+  empty: { color: '#FFFFFFD0', textAlign: 'center', marginTop: 200, paddingHorizontal: 32 },
+  hidden: { opacity: 0 },
   zones: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
   zone: { flex: 1 },
   zoneWide: { flex: 1.4 },

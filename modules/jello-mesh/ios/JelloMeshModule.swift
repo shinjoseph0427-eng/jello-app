@@ -10,7 +10,11 @@ public final class JelloMeshModule: Module {
     Function("supportsFriendMesh") { true }
     Function("supportsLightMesh") { true }
     View(JelloMeshView.self) {}
-    View(JelloLightMeshView.self) {}
+    View(JelloLightMeshView.self) {
+      Prop("variant") { (view: JelloLightMeshView, variant: String) in
+        view.setVariant(variant)
+      }
+    }
     View(JelloMaterialView.self) {}
     View(JelloFriendMeshView.self) {
       Prop("hue") { (view: JelloFriendMeshView, hue: Double) in
@@ -27,11 +31,21 @@ final class JelloMeshView: ExpoView {
   }
 }
 
-/// The app-wide background: a soft, nearly white SwiftUI mesh gradient.
 final class JelloLightMeshView: ExpoView {
+  private var backdrop: UIView?
+  private var variant = "pink"
+
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-    installBackdrop(JelloLightGradient(), in: self)
+    backdrop = installBackdrop(JelloLightGradient(variant: variant), in: self)
+  }
+
+  func setVariant(_ variant: String) {
+    let next = ["pink", "orange", "red"].contains(variant) ? variant : "pink"
+    guard next != self.variant else { return }
+    self.variant = next
+    backdrop?.removeFromSuperview()
+    backdrop = installBackdrop(JelloLightGradient(variant: next), in: self)
   }
 }
 
@@ -41,8 +55,7 @@ final class JelloMaterialView: ExpoView {
     installBackdrop(
       Rectangle()
         .fill(.ultraThinMaterial)
-        .overlay { Color.white.opacity(0.05) }
-        .environment(\.colorScheme, .dark),
+        .overlay { Color.primary.opacity(0.04) },
       in: self
     )
   }
@@ -136,17 +149,27 @@ private struct JelloGradient: View {
 }
 
 private struct JelloLightGradient: View {
+  let variant: String
+
   private static func tone(_ red: Double, _ green: Double, _ blue: Double) -> Color {
     Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255)
   }
-  private static let paper = tone(250, 249, 246)
-  private static let pearl = tone(255, 255, 255)
-  private static let stone = tone(238, 235, 229)
-  private static let sand = tone(244, 238, 229)
-  private static let mist = tone(234, 237, 240)
-  private static let blush = tone(246, 237, 233)
+
+  private var palette: [Color] {
+    let gray = Self.tone(70, 72, 78)
+    let softGray = Self.tone(99, 97, 101)
+    switch variant {
+    case "orange":
+      return [Self.tone(151, 76, 32), gray, Self.tone(102, 50, 29), softGray]
+    case "red":
+      return [Self.tone(137, 45, 43), gray, Self.tone(91, 30, 35), softGray]
+    default:
+      return [Self.tone(132, 61, 82), gray, Self.tone(91, 48, 62), softGray]
+    }
+  }
 
   var body: some View {
+    let colors = palette
     Group {
       if #available(iOS 18.0, *) {
         MeshGradient(
@@ -157,14 +180,14 @@ private struct JelloLightGradient: View {
             [0, 1], [0.62, 1], [1, 1]
           ],
           colors: [
-            Self.pearl, Self.mist, Self.paper,
-            Self.sand, Self.pearl, Self.blush,
-            Self.stone, Self.paper, Self.sand
+            colors[0], colors[1], colors[2],
+            colors[1], colors[0], colors[3],
+            colors[2], colors[3], colors[1]
           ],
-          background: Self.paper, smoothsColors: true
+          background: colors[1], smoothsColors: true
         )
       } else {
-        LinearGradient(colors: [Self.pearl, Self.paper, Self.sand], startPoint: .top, endPoint: .bottomTrailing)
+        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

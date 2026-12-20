@@ -25,8 +25,7 @@ import {
 import { TranslucentCard } from '@/components/TranslucentCard';
 import { GlassCapsule } from '@/components/GlassCapsule';
 import { Screen } from '@/components/Screen';
-import { FindFriendsNote } from '@/components/FindFriendsNote';
-import { FloatingProfileCircle, MainTabHeader } from '@/components/MainTabHeader';
+import { FloatingProfileCircle, tabActionSize } from '@/components/MainTabHeader';
 import { momentsQuery, useBlockUserAndRefreshMoments } from '@/features/jello/momentsQuery';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { latestPhotoByPerson } from '@/features/jello/momentKinds';
@@ -51,7 +50,10 @@ import { AppTheme } from '@/theme/AppTheme';
 const instagramIcon = require('../../../assets/images/friends-instagram.png');
 const snapchatIcon = require('../../../assets/images/friends-snapchat.png');
 const messagesIcon = require('../../../assets/images/friends-messages.png');
-const sheetAccent = '#171717';
+const sheetAccent = '#FFFFFF';
+// The contacts sheet is a white card in every theme, so its text uses fixed dark ink.
+const SHEET_INK = '#171717';
+const SHEET_MUTED = '#6F6C67';
 const avatarFont = Platform.select({ ios: 'ui-rounded', android: 'sans-serif', web: 'ui-rounded, Nunito, system-ui' });
 
 export default function ChatScreen() {
@@ -84,7 +86,7 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
   const [refreshing, setRefreshing] = useState(false);
   const [loadedPeople, setLoadedPeople] = useState(false);
   const [permissionSheet, setPermissionSheet] = useState(false);
-  const [unread, setUnread] = useState(0);
+  const [, setUnread] = useState(0);
   const handledInvite = useRef(false);
   const [inviteBusy, setInviteBusy] = useState(false);
 
@@ -355,11 +357,26 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
   const showEmptyChat = !discovery && !params.username && loadedPeople
     && friends.length === 0 && requests.length === 0;
   const showFindFriends = !discovery && !params.username;
-  const findFriendsButton = <FindFriendsNote onPress={() => router.push('/friend-discovery')} />;
+  const findFriendsButton = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Find friends" onPress={() => router.push('/friend-discovery')}
+      style={({ pressed }) => [styles.findButton, pressed && styles.findPressed]}>
+      <GlassCapsule interactive />
+      <SymbolView name="person.badge.plus" tintColor="#FFFFFF" size={18} weight="semibold" />
+      <Text style={styles.findText}>Find friends</Text>
+    </Pressable>
+  );
 
   return (
     <Screen style={discovery ? styles.sheetScreen : undefined}>
       {!discovery && <FloatingProfileCircle />}
+      {/* Back sits opposite the profile circle: same size, same line. */}
+      {!discovery && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={6}
+          onPress={() => (router.canGoBack() ? router.back() : router.navigate('/(tabs)/moments'))} style={styles.backButton}>
+          <GlassCapsule interactive />
+          <SymbolView name="chevron.left" tintColor="#FFFFFF" size={18} weight="semibold" />
+        </Pressable>
+      )}
       <ScrollView
         refreshControl={
           <RefreshControl
@@ -380,14 +397,9 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
           </Pressable>
           <Text accessibilityRole="header" style={styles.discoveryTitle}>{friends.length} of 20 friends</Text>
           <Text style={styles.discoveryCopy}>Invite your <Text style={styles.sheetAccentText}>closest friends</Text></Text>
-        </View> : <MainTabHeader title="Chat" action={
-          <Pressable accessibilityRole="button" accessibilityLabel={unread ? `Inbox, ${unread} unread` : 'Inbox'}
-            onPress={() => router.push('/notifications')} style={styles.inboxButton}>
-            <GlassCapsule />
-            <SymbolView name="tray" tintColor={colors.text} size={17} />
-            {unread ? <View style={styles.unreadDot} /> : null}
-          </Pressable>
-        } />}
+        </View> : <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={styles.pageTitle}>Friends</Text>
+        </View>}
         {showFindFriends && findFriendsButton}
         {showEmptyChat && <View style={styles.emptyChat}>
           <SymbolView accessible={false} name="bubble.left.and.bubble.right" tintColor={colors.secondary} size={54} />
@@ -443,11 +455,12 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
                 disabled={inviteBusy} onPress={() => void option.action()} style={styles.shareOption}>
                 {'brand' in option
                   ? <View style={[styles.brandCircle, styles.sheetBrandCircle]}>
+                      <GlassCapsule clear />
                       <View style={[styles.brandMask, option.label === 'Snap' && styles.snapBackground, option.label === 'Messages' && styles.messagesBackground]}>
                         <Image source={option.brand} style={[styles.brandIcon, option.label === 'Snap' && styles.snapIcon, option.label === 'Messages' && styles.messagesIcon]} contentFit="cover" />
                       </View>
                     </View>
-                  : <View style={[styles.brandCircle, styles.sheetBrandCircle]}><SymbolView name={option.icon} tintColor="#FFFFFF" size={24} fallback={<Text style={styles.shareLabel}>↗</Text>} /></View>}
+                  : <View style={[styles.brandCircle, styles.sheetBrandCircle]}><GlassCapsule clear /><SymbolView name={option.icon} tintColor="#171717" size={24} fallback={<Text style={[styles.shareLabel, styles.onWhite]}>↗</Text>} /></View>}
                 <Text style={styles.shareLabel}>{option.label}</Text>
               </Pressable>
             ))}
@@ -576,12 +589,12 @@ export function FriendsScreen({ discovery = false }: { discovery?: boolean }) {
                 style={styles.permissionIcon} contentFit="contain" accessible={false} />
             </View>
             <Image source={require('../../../assets/images/find-friends-wordmark.png')}
-              style={styles.permissionTitle} contentFit="contain" accessible accessibilityLabel="Find your friends" />
+              style={styles.permissionTitle} tintColor={SHEET_INK} contentFit="contain" accessible accessibilityLabel="Find your friends" />
             <Text style={styles.permissionCopy}>
               Allow contact access to quickly invite people already on your phone.
             </Text>
             <View style={styles.privacyRow}>
-              <SymbolView name="lock.fill" tintColor={colors.secondary} size={14} />
+              <SymbolView name="lock.fill" tintColor={SHEET_MUTED} size={14} />
               <Text style={styles.privacyText}>Your contacts are never posted publicly</Text>
             </View>
             <Pressable onPress={() => setPermissionSheet(false)} style={styles.laterButton}>
@@ -624,16 +637,23 @@ const styles = StyleSheet.create({
   sheetClose: { position: 'absolute', top: 0, right: 0, width: 36, height: 36, borderRadius: 18, backgroundColor: '#EEECE7', alignItems: 'center', justifyContent: 'center' },
   discoveryTitle: { color: colors.text, fontFamily: avatarFont, fontSize: 25, fontWeight: '800' },
   discoveryCopy: { color: colors.text, fontFamily: avatarFont, fontSize: 15 },
-  sheetSearch: { backgroundColor: '#EEECE7', borderRadius: 19 },
+  sheetSearch: { backgroundColor: '#17171970', borderRadius: 19 },
   sheetAccentText: { color: sheetAccent, fontWeight: '800' },
   sheetInvite: { maxWidth: 680, paddingHorizontal: 0, paddingVertical: 0, gap: 10 },
-  sheetSectionTitle: { color: '#171717', fontFamily: avatarFont, fontSize: 18, fontWeight: '700', textAlign: 'left' },
+  sheetSectionTitle: { color: '#FFFFFF', fontFamily: avatarFont, fontSize: 18, fontWeight: '700', textAlign: 'left' },
   sheetShareOptions: { backgroundColor: '#EEECE7', borderRadius: 21, padding: 13 },
-  sheetBrandCircle: { backgroundColor: '#FFFFFF', width: 54, height: 54, borderRadius: 27 },
+  // Clear glass around each app icon, so it reads as one family with the other glass controls.
+  sheetBrandCircle: { backgroundColor: 'transparent', width: 62, height: 62, borderRadius: 31, overflow: 'hidden' },
+  backButton: { position: 'absolute', left: space.md, top: 12, zIndex: 10, width: tabActionSize, height: tabActionSize, borderRadius: tabActionSize / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  titleRow: { height: tabActionSize, marginTop: 12, alignItems: 'center', justifyContent: 'center' },
+  pageTitle: { color: '#FFFFFF', fontSize: 30, lineHeight: 36, fontWeight: '900', letterSpacing: -1.2 },
+  findButton: { alignSelf: 'center', height: 52, paddingHorizontal: 26, borderRadius: 26, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  findPressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
+  findText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   sheetPerson: { minHeight: 76, borderBottomWidth: 0 },
   sheetAvatar: { width: 52, height: 52, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2' },
   inviteNote: { alignSelf: 'center', width: '100%', maxWidth: 408, paddingHorizontal: 22, paddingTop: 25, paddingBottom: 22 },
-  inviteNoteTitle: { color: '#171717', fontWeight: '700', fontFamily: avatarFont, fontSize: 22, textAlign: 'center' },
+  inviteNoteTitle: { color: '#FFFFFF', fontWeight: '700', fontFamily: avatarFont, fontSize: 22, textAlign: 'center' },
   shareOptions: { flexDirection: 'row', gap: 2, marginTop: 3 },
   shareOption: { flex: 1, minHeight: 64, alignItems: 'center', justifyContent: 'center', gap: 7 },
   shareLabel: { color: '#171717', fontFamily: avatarFont, fontSize: 11, fontWeight: '700', textAlign: 'center' },
@@ -713,6 +733,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontFamily: avatarFont, fontSize: 17, fontWeight: '600' },
   username: { color: colors.text, fontFamily: avatarFont, fontSize: 13, marginTop: 2 },
   pressed: { opacity: 0.58 },
+  onWhite: { color: '#171717' },
   addButton: {
     ...paperActionSurface,
     backgroundColor: sheetAccent,
@@ -723,7 +744,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 9,
   },
-  addButtonText: { ...paperActionText, fontFamily: avatarFont, color: '#FFFFFF' },
+  addButtonText: { ...paperActionText, fontFamily: avatarFont, color: '#171717' },
   inviteButton: {
     minHeight: 44,
     minWidth: 82,
@@ -734,7 +755,7 @@ const styles = StyleSheet.create({
     backgroundColor: sheetAccent,
     borderRadius: radius.pill,
   },
-  inviteButtonText: { color: '#FFFFFF', fontFamily: avatarFont, fontSize: 15, fontWeight: '700' },
+  inviteButtonText: { color: '#171717', fontFamily: avatarFont, fontSize: 15, fontWeight: '700' },
   requestActions: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   notNow: { color: colors.text, fontFamily: avatarFont, fontWeight: '600' },
   badge: {
@@ -786,7 +807,7 @@ const styles = StyleSheet.create({
   permissionIcon: { width: 76, height: 52 },
   permissionTitle: { width: '100%', maxWidth: 300, aspectRatio: 3 },
   permissionCopy: {
-    color: colors.text,
+    color: SHEET_INK,
     fontFamily: avatarFont, fontSize: 16,
     lineHeight: 22,
     textAlign: 'center',
@@ -800,22 +821,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 7,
   },
-  privacyText: { color: colors.text, fontFamily: avatarFont, fontSize: 13, fontWeight: '600' },
+  privacyText: { color: SHEET_MUTED, fontFamily: avatarFont, fontSize: 13, fontWeight: '600' },
   laterButton: {
     width: '100%',
     height: 52,
     borderRadius: radius.pill,
-    backgroundColor: colors.raised,
+    backgroundColor: '#EEECE7',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
   },
-  laterText: { color: colors.text, fontFamily: avatarFont, fontSize: 16, fontWeight: '700' },
+  laterText: { color: SHEET_INK, fontFamily: avatarFont, fontSize: 16, fontWeight: '700' },
   allowButton: {
     width: '100%',
     height: 56,
     borderRadius: radius.pill,
     ...paperActionSurface,
+    backgroundColor: SHEET_INK,
     alignItems: 'center',
     justifyContent: 'center',
   },

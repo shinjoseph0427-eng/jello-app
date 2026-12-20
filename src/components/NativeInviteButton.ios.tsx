@@ -6,7 +6,7 @@ type Props = { username: string };
 
 export function NativeInviteButton({ username }: Props) {
   const clean = username.replace(/^@/, '');
-  return <Host colorScheme="dark" seedColor={colors.apricot} style={{ height: 52 }}>
+  return <Host seedColor={colors.apricot} style={{ height: 52 }}>
     <ShareLink
       item={`jello://friends?username=${encodeURIComponent(clean)}`}
       subject="Join me on Jello"

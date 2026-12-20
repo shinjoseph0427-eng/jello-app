@@ -55,9 +55,11 @@ export default function ReviewAccessScreen() {
           <>
             <Text style={styles.copy}>Use the demo account listed in App Review Information.</Text>
             <TextInput accessibilityLabel="Demo email" placeholder="Demo email" placeholderTextColor={colors.secondary}
+              keyboardAppearance="dark"
               autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address"
               value={email} onChangeText={setEmail} editable={!busy} style={styles.input} />
             <TextInput accessibilityLabel="Demo password" placeholder="Demo password" placeholderTextColor={colors.secondary}
+              keyboardAppearance="dark"
               autoCapitalize="none" autoCorrect={false} autoComplete="current-password" secureTextEntry
               value={password} onChangeText={setPassword} editable={!busy} style={styles.input} />
             <Pressable accessibilityRole="button" disabled={busy || !email.trim() || !password}

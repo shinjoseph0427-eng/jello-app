@@ -103,9 +103,9 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
   const { session } = useAuth();
   const focused = useIsFocused();
   const { width } = useWindowDimensions();
-  const ink = '#171717';
-  const muted = '#6F6C67';
-  const tile = '#EEECE7';
+  const ink = '#FFFFFF';
+  const muted = '#FFFFFFD9';
+  const tile = '#FFFFFF22';
   const photoWidth = Math.min(width - space.md * 2, 420);
   const userId = session?.user.id;
   const blockUser = useBlockUserAndRefreshMoments();
@@ -281,7 +281,7 @@ export function MomentsJournal({ friendId, friendName, momentId, groupId: groupP
 
   return (
     <Screen>
-      {focused && <StatusBar style="dark" />}
+      {focused && <StatusBar style="light" />}
       <View style={styles.header}>
         <View style={styles.journalHeader}>
           {friendId && <Pressable accessibilityRole="button" accessibilityLabel="Back to chat" onPress={() => router.back()} style={styles.replyLink}>
@@ -538,9 +538,9 @@ const styles = StyleSheet.create({
   header: { paddingBottom: 18 },
   spaces: { gap: 8, paddingHorizontal: space.md, paddingBottom: 12 },
   threadsHeader: { gap: 24, paddingBottom: 16 },
-  spaceChip: { minHeight: 40, maxWidth: 180, paddingHorizontal: 15, borderRadius: 20, backgroundColor: '#EEECE7', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  spaceChip: { minHeight: 40, maxWidth: 180, paddingHorizontal: 15, borderRadius: 20, backgroundColor: '#17171970', flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF24' },
   spaceChipSelected: { backgroundColor: '#171717' },
-  spaceLabel: { color: '#171717', fontWeight: '700', fontSize: 14 },
+  spaceLabel: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   spaceLabelSelected: { color: '#FFFFFF' },
   newSpace: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2' },
   spacing: { height: 18 },
@@ -548,14 +548,14 @@ const styles = StyleSheet.create({
   listPane: { flex: 1 },
   journalHeader: { paddingHorizontal: space.lg, paddingTop: 14, paddingRight: space.md + tabActionSize * 2 + 12, marginBottom: 4, gap: 3 },
   jelloLogo: { width: 112, height: 46 },
-  wordmark: { color: '#171717', fontSize: 34, lineHeight: 44, fontWeight: '900', letterSpacing: -2.2 },
-  sortButton: { width: tabActionSize, height: tabActionSize, alignItems: 'center', justifyContent: 'center', borderRadius: tabActionSize / 2, backgroundColor: '#EEECE7' },
+  wordmark: { color: '#FFFFFF', fontSize: 34, lineHeight: 44, fontWeight: '900', letterSpacing: -2.2 },
+  sortButton: { width: tabActionSize, height: tabActionSize, alignItems: 'center', justifyContent: 'center', borderRadius: tabActionSize / 2, backgroundColor: '#17171970' },
   dateGroups: { flexDirection: 'row', alignItems: 'center', gap: 6, marginHorizontal: space.md },
   dateGroup: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   groupEdge: { flex: 1, minWidth: 0 },
   groupLeft: { alignItems: 'flex-end' },
   groupRight: { alignItems: 'flex-start' },
-  dateGroupLabel: { color: '#171717', fontWeight: '700' },
+  dateGroupLabel: { color: '#FFFFFF', fontWeight: '700' },
   selectedDateGroup: { backgroundColor: '#DDD9D2' },
   gridHeading: { alignSelf: 'center', fontWeight: '700', fontSize: 18 },
   gridRow: { alignSelf: 'center', flexDirection: 'row', gap: 4 },

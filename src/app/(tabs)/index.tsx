@@ -3,21 +3,20 @@ import { INK_GLASS } from '@/components/thread/ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useMicrophonePermissions, type CameraType } from 'expo-camera';
 import { File as FsFile } from 'expo-file-system';
-import { GlassView, isGlassEffectAPIAvailable } from 'expo-glass-effect';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue,
+  cancelAnimation, Easing, FadeIn, FadeOut, SlideInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
-import { useCallback, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/Screen';
 import { useCameraSession } from '@/features/jello/useCameraSession';
@@ -31,7 +30,8 @@ import { CoachMark } from '@/components/CoachMark';
 import { FirstJelloCelebration } from '@/components/FirstJelloCelebration';
 import { FloatingProfileCircle } from '@/components/MainTabHeader';
 import { listFriends, type Friend } from '@/features/jello/api';
-import { groupsQuery } from '@/features/groups/queries';
+import { listMyChains, type Chain } from '@/features/chains/api';
+import { summaryCanAdd, withMyMomentSent } from '@/features/chains/rules';
 import { videoSharingAvailable } from '@/features/clips/api';
 import {
   CLIP_MAX_MS, clipMediaAvailable, clipPoster, ClipMediaUnavailableError, LOOP_SOURCE_MS, loopAvailable, makeLoop, prepareClip,
@@ -45,15 +45,19 @@ import { colors, roundedLabelFont, space, paperActionText, paperActionSurface } 
 // expo-video players are native objects; setting a property is the documented way to control them.
 const setPlayerMuted = (player: VideoPlayer, value: boolean) => { player.muted = value; };
 
-const glassAvailable = isGlassEffectAPIAvailable();
 function GlassControl({ children, tint = '#08080A88' }: PropsWithChildren<{ tint?: string }>) {
-  if (glassAvailable)
-    return (
-      <GlassView isInteractive glassEffectStyle="regular" tintColor={tint} style={styles.glass}>
-        {children}
-      </GlassView>
-    );
-  return <View style={[styles.glass, styles.glassFallback, { backgroundColor: tint }]}>{children}</View>;
+  return <View style={styles.glass}>
+    <GlassCapsule interactive tintColor={tint} />
+    {children}
+  </View>;
+}
+
+/** A new camera Thread is named after the friends in it: "Ana", "Ana & Ben", "Ana, Ben & 2 more". */
+function threadTitle(names: string[]) {
+  const first = names.map((name) => name.trim().split(/\s+/)[0] || name);
+  if (first.length <= 1) return first[0] ?? 'Our Thread';
+  if (first.length === 2) return `${first[0]} & ${first[1]}`;
+  return `${first[0]}, ${first[1]} & ${first.length - 2} more`;
 }
 
 const flipIcon = 'data:image/svg+xml;utf8,' + encodeURIComponent(
@@ -153,14 +157,13 @@ export default function CameraScreen() {
   const preparation = useRef<Preparation | null>(null);
   const [recording, setRecording] = useState(false);
   const recordingRef = useRef(false);
-  const recordStartedAt = useRef(0);
   const pendingStop = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const progress = useSharedValue(0);
   const [galleryPreview, setGalleryPreview] = useState<string>();
   const [friends, setFriends] = useState<Friend[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
-  const [sameMoment, setSameMoment] = useState(false);
+  // Send to: one of your Thread cards, or friends (which starts a new Thread with them).
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -168,8 +171,11 @@ export default function CameraScreen() {
     useCameraSession(Boolean(permission?.granted && !captured));
   const { session } = useAuth();
   const userId = session?.user.id;
+  const queryClient = useQueryClient();
   const guide = useFirstJelloGuide(userId);
-  const { data: groups = [] } = useQuery(groupsQuery(userId));
+  const { data: myThreads = [] } = useQuery({ queryKey: ['chains', userId], queryFn: listMyChains, enabled: Boolean(userId), staleTime: 15_000 });
+  // Only Threads you can add to right now: joined, not added yet, a spot free.
+  const threads = myThreads.filter(summaryCanAdd);
   const { data: sharingAvailable } = useQuery({
     queryKey: ['video-sharing', userId],
     queryFn: videoSharingAvailable,
@@ -178,15 +184,14 @@ export default function CameraScreen() {
   });
   // ?group=<id> preselects a group; ?together=<session> adds your clip to that Together moment;
   // ?reply=<post> replies to a group clip.
-  const { group: groupParam, together: contributeTo, reply: replyTo, chain: chainId } =
-    useLocalSearchParams<{ group?: string; together?: string; reply?: string; chain?: string }>();
-  const [appliedGroupParam, setAppliedGroupParam] = useState<string>();
-  if (groupParam && groupParam !== appliedGroupParam) {
-    setAppliedGroupParam(groupParam);
-    setSelectedGroupIds((current) => current.includes(groupParam) ? current : [...current, groupParam]);
-  }
+  const { together: contributeTo, reply: replyTo, chain: chainId } =
+    useLocalSearchParams<{ together?: string; reply?: string; chain?: string }>();
   const directTarget = Boolean(contributeTo || replyTo || chainId);
-  const recipientCount = selectedIds.length + selectedGroupIds.length;
+  const selectedThread = threads.find((item) => item.id === selectedThreadId);
+  const pickedFriends = friends.filter((person) => selectedIds.includes(person.id));
+  const recipientCount = selectedThread ? 1 : pickedFriends.length;
+  // What the send bar says: the Thread you picked, or the friends you picked.
+  const recipientNames = selectedThread ? selectedThread.title : pickedFriends.map((person) => person.display_name).join(', ');
   const [celebrating, setCelebrating] = useState(false);
   const { zoom, label: zoomLabel, pinch, labelStyle: zoomLabelStyle, resetZoom } = useCameraZoom(previewActive && !captured);
   const recordMuted = !micPermission?.granted;
@@ -232,18 +237,11 @@ export default function CameraScreen() {
     if (recordingRef.current) camera.current?.stopRecording();
   };
 
-  const stopRecording = () => {
-    if (!recordingRef.current) return;
-    cancelAnimation(progress);
-    // Very short taps still produce a usable clip: stop no earlier than 0.6 s in.
-    const remaining = 600 - (Date.now() - recordStartedAt.current);
-    if (remaining > 0) {
-      if (!pendingStop.current) pendingStop.current = setTimeout(() => camera.current?.stopRecording(), remaining);
-      return;
-    }
-    camera.current?.stopRecording();
-  };
-
+  // iOS sometimes fails the first recording on a camera session that was just rebuilt (after
+  // another screen or a preview playback). Rebuild once and record again by itself; ask only if
+  // that fails too.
+  const [retryRecording, setRetryRecording] = useState(false);
+  const retriedRecording = useRef(false);
   const startRecording = async () => {
     const currentCamera = camera.current;
     if (busy || recordingRef.current || !currentCamera || !cameraReady) return;
@@ -257,7 +255,6 @@ export default function CameraScreen() {
       if (answer?.granted) await new Promise((resolve) => setTimeout(resolve, 250));
     }
     recordingRef.current = true;
-    recordStartedAt.current = Date.now();
     const ringMs = mode === 'loop' ? LOOP_SOURCE_MS : CLIP_MAX_MS;
     if (mode === 'loop') track('loop_recording_started');
     setRecording(true);
@@ -270,15 +267,26 @@ export default function CameraScreen() {
       progress.set(withTiming(1, { duration: ringMs, easing: Easing.linear }, (finished) => {
         if (finished) scheduleOnRN(stopAtRingEnd);
       }));
+      // Native recording and the visual ring share the same deadline. This timer is a
+      // JS-side backup for devices that delay the animation completion callback.
+      pendingStop.current = setTimeout(stopAtRingEnd, ringMs);
       const result = await pending;
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
       if (!result?.uri) throw new Error('Recording produced no file');
+      retriedRecording.current = false;
       setGalleryPreview(undefined);
       accept(result.uri, 'camera');
     } catch (error) {
       if (__DEV__) console.warn('[JelloCamera] Recording failed:', error);
       restartPreview();
-      Alert.alert('Couldn’t record', 'Wait for the camera preview, then try again.');
+      progress.set(0);
+      if (!retriedRecording.current) {
+        retriedRecording.current = true;
+        setRetryRecording(true);
+      } else {
+        retriedRecording.current = false;
+        Alert.alert('Couldn’t record', 'Wait for the camera preview, then try again.');
+      }
     } finally {
       if (pendingStop.current) clearTimeout(pendingStop.current);
       pendingStop.current = undefined;
@@ -288,6 +296,13 @@ export default function CameraScreen() {
       progress.set(0);
     }
   };
+  const retryNow = useEffectEvent(() => { void startRecording(); });
+  useEffect(() => {
+    if (!retryRecording || !cameraReady || recording) return;
+    // Give the rebuilt session a moment to start delivering frames before recording again.
+    const timer = setTimeout(() => { setRetryRecording(false); retryNow(); }, 350);
+    return () => clearTimeout(timer);
+  }, [retryRecording, cameraReady, recording]);
 
   const openGallery = async () => {
     if (busy || recordingRef.current) return;
@@ -348,12 +363,22 @@ export default function CameraScreen() {
     setPickerOpen(false);
     router.push('/friend-discovery');
   };
-  const toggleGroup = (id: string) => {
-    setSelectedGroupIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  // A clip goes into one Thread: picking a card clears friends, picking friends clears the card.
+  const pickThread = (id: string) => {
+    setSelectedThreadId((current) => (current === id ? null : id));
+    setSelectedIds([]);
     void Haptics.selectionAsync().catch(() => undefined);
   };
   const toggleRecipient = (id: string) => {
-    setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+    setSelectedThreadId(null);
+    setSelectedIds((current) => {
+      if (current.includes(id)) return current.filter((value) => value !== id);
+      if (current.length >= 9) {
+        Alert.alert('Up to 9 friends', 'A Thread fits you and 9 friends.');
+        return current;
+      }
+      return [...current, id];
+    });
     void Haptics.selectionAsync().catch(() => undefined);
   };
 
@@ -381,18 +406,25 @@ export default function CameraScreen() {
           ? { replyTo }
           : chainId
             ? { chainId, chainExportAllowed: true, chainCaptureMode: captured.mode }
-          : {
-              groupIds: selectedGroupIds,
-              together: selectedIds.length ? { friendIds: selectedIds, kind: sameMoment ? 'same_moment' : 'together' } : undefined,
-            };
+          : selectedThread
+            ? { chainId: selectedThread.id, chainExportAllowed: true, chainCaptureMode: captured.mode }
+            : {
+                threadStart: { friendIds: pickedFriends.map((person) => person.id), title: threadTitle(pickedFriends.map((person) => person.display_name)) },
+                chainCaptureMode: captured.mode,
+              };
       await enqueueClip(clip, poster, destinations);
+      // Show the Thread as it will be (your slot filled, ready to pass) while the clip uploads.
+      const sentTo = destinations.chainId;
+      if (sentTo && userId) {
+        queryClient.setQueryData<Chain | null>(['chain', sentTo], (old) => (old ? withMyMomentSent(old) : old));
+      }
       void markSharedToday();
       restartPreview();
       setCaptured(null);
       preparation.current = null;
       setSelectedIds([]);
-      setSelectedGroupIds([]);
-      setSameMoment(false);
+      const sentThread = selectedThread?.id;
+      setSelectedThreadId(null);
       setPickerOpen(false);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       if (contributeTo) {
@@ -407,6 +439,9 @@ export default function CameraScreen() {
         router.replace({ pathname: '/chains/[id]', params: { id: chainId } });
         return;
       }
+      // Your clip lives in a Thread now: open that card, or the feed where the new one will appear.
+      if (sentThread) router.navigate({ pathname: '/chains/[id]', params: { id: sentThread } });
+      else router.navigate('/(tabs)/moments');
       if (guide.completeFirstSend()) setCelebrating(true);
       else void maybeReaskNotifications();
     } catch (error) {
@@ -430,7 +465,7 @@ export default function CameraScreen() {
       </Screen>
     );
 
-  const targetLabel = contributeTo ? 'Adding to your Together moment' : replyTo ? 'Replying with a clip' : chainId ? 'Your turn in this Thread' : null;
+  const targetLabel = contributeTo ? 'Adding to your Together moment' : replyTo ? 'Replying with a clip' : chainId ? 'Your spot is held for 10 minutes' : null;
 
   return (
     <View style={styles.cameraScreen}>
@@ -487,7 +522,7 @@ export default function CameraScreen() {
         </GestureDetector>
         <View pointerEvents="box-none" style={[styles.cameraHeader, { height: insets.top + 58, paddingTop: insets.top + 12 }]}>
           <View style={styles.cameraHeaderRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Start a Jello Thread" onPress={() => router.push('/chains/new')} style={[styles.headerGlass, styles.chainPill]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Start a Jello Thread" onPress={() => router.push({ pathname: '/chains/new', params: { mode: 'self' } })} style={[styles.headerGlass, styles.chainPill]}>
               <GlassControl><View style={styles.friendsPillContent}><SymbolView name="link" size={18} tintColor="#FFFFFF" /><Text style={styles.headerLabel}>Thread</Text></View></GlassControl>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel={`Open friends, ${friends.length} friends`}
@@ -515,16 +550,8 @@ export default function CameraScreen() {
           minHeight: 212 + insets.bottom,
           paddingBottom: Math.max(insets.bottom, space.md) + 72,
         }]}>
-          {captured ? (
-            <Pressable accessibilityRole="button" disabled={busy}
-              accessibilityLabel={directTarget ? 'Send clip' : recipientCount ? `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}` : 'Send, choose who gets it'}
-              onPress={() => void send()} style={[styles.sendControl, busy && styles.disabled]}>
-              <GlassControl tint="#FFFFFFE6">
-                <SymbolView name="arrow.up" tintColor="#000000" size={30} weight="semibold" />
-              </GlassControl>
-            </Pressable>
-          ) : (
-            <>
+          {/* The shutter and send button sit dead center no matter what is beside them. */}
+          {!captured && <>
               <Pressable accessibilityRole="button" accessibilityLabel="Choose a video from your library"
                 disabled={busy || recording} onPress={() => void openGallery()} style={styles.shutterSide}>
                 <View style={styles.photoStack}>
@@ -535,17 +562,7 @@ export default function CameraScreen() {
                   </View>
                 </View>
               </Pressable>
-              <View style={styles.shutterWrap}>
-                <ProgressRing progress={progress} />
-                <Pressable accessibilityRole="button"
-                  accessibilityLabel={recording ? 'Stop recording' : mode === 'loop' ? 'Record a Loop' : 'Record a 3-second clip'}
-                  accessibilityState={{ busy: recording }}
-                  disabled={busy || !cameraReady}
-                  onPress={() => (recording ? stopRecording() : void startRecording())}
-                  style={[styles.shutter, (busy || !cameraReady) && styles.disabled]}>
-                  <View style={[styles.shutterInner, recording && styles.shutterRecording]} />
-                </Pressable>
-              </View>
+              <View style={styles.shutterGap} />
               <Pressable accessibilityRole="button" accessibilityLabel="Switch camera"
                 disabled={busy || recording} onPress={() => {
                   restartPreview();
@@ -555,8 +572,31 @@ export default function CameraScreen() {
                 style={styles.shutterSide}>
                 <Image source={flipIcon} style={styles.flipIcon} />
               </Pressable>
-            </>
-          )}
+          </>}
+          <View pointerEvents="box-none" style={[styles.centerSlot, { paddingBottom: Math.max(insets.bottom, space.md) + 72 }]}>
+            {captured ? (pickerOpen ? null : 
+            <Pressable accessibilityRole="button" disabled={busy}
+              accessibilityLabel={directTarget ? 'Send clip' : recipientCount ? `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}` : 'Send, choose who gets it'}
+              onPress={() => void send()} style={[styles.sendControl, busy && styles.disabled]}>
+              <View style={styles.glass}>
+                <GlassCapsule interactive clear />
+                <SymbolView name="arrow.up" tintColor="#FFFFFF" size={30} weight="semibold" />
+              </View>
+            </Pressable>
+            ) : (
+              <View style={styles.shutterWrap}>
+                <ProgressRing progress={progress} />
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={recording ? 'Stop recording' : mode === 'loop' ? 'Record a Loop' : 'Record a 3-second clip'}
+                  accessibilityState={{ busy: recording }}
+                  disabled={busy || !cameraReady}
+                  onPress={() => { if (!recording) void startRecording(); }}
+                  style={[styles.shutter, (busy || !cameraReady) && styles.disabled]}>
+                  <View style={[styles.shutterInner, recording && styles.shutterRecording]} />
+                </Pressable>
+              </View>
+            )}
+          </View>
         </View>
       </View>
       {guide.step === 1 && !captured && !recording && <CoachMark style={styles.coachAboveShutter}
@@ -564,14 +604,17 @@ export default function CameraScreen() {
         actionLabel="next" onAction={() => guide.goTo(2)} onSkip={guide.skip} />}
       {guide.step === 2 && !captured && !recording && <CoachMark style={styles.coachAboveShutter}
         text="tap to record your first 3 seconds" onSkip={guide.skip} />}
-      {guide.step === 3 && captured && !directTarget && (friends.length || groups.length
+      {guide.step === 3 && captured && !directTarget && (friends.length || threads.length
         ? <CoachMark style={styles.coachAboveSend} arrow="left" text="now pick who gets it" onSkip={guide.skip} />
         : <CoachMark style={styles.coachAboveSend} text="no friends here yet. invite one to send it to 💌"
           actionLabel="invite a friend" onAction={inviteFromGuide} onSkip={guide.skip} />)}
       <FirstJelloCelebration visible={celebrating} onDone={finishCelebration} />
-      <Modal visible={pickerOpen} transparent animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={() => setPickerOpen(false)}>
-        <Pressable accessibilityLabel="Close recipient picker" style={styles.scrim} onPress={() => setPickerOpen(false)} />
-        <View style={styles.sheet}>
+      <Modal visible={pickerOpen} transparent animationType="none" onRequestClose={() => setPickerOpen(false)}>
+        {/* Only the sheet slides; the send button stays exactly where it was on the camera. */}
+        <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(200)} style={styles.scrim}>
+          <Pressable accessibilityLabel="Close recipient picker" style={StyleSheet.absoluteFill} onPress={() => setPickerOpen(false)} />
+        </Animated.View>
+        <Animated.View entering={reduceMotion ? undefined : SlideInDown.duration(280)} style={styles.sheet}>
           <View style={styles.handle} />
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>Send to</Text>
@@ -589,30 +632,21 @@ export default function CameraScreen() {
             <SymbolView name="magnifyingglass" tintColor={colors.secondary} size={18} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search friends" placeholderTextColor={colors.secondary} style={styles.searchInput} />
           </View>
-          {friends.length || groups.length ? (
+          {friends.length || threads.length ? (
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.friendList}>
-              {selectedIds.length > 0 && (
-                <View style={styles.sameMoment}>
-                  <View style={styles.personCopy}>
-                    <Text style={styles.personName}>Same Moment</Text>
-                    <Text style={styles.username}>Different places. Same moment. Friends get 5 minutes to add theirs.</Text>
-                  </View>
-                  <Switch value={sameMoment} onValueChange={setSameMoment} accessibilityLabel="Same Moment" />
-                </View>
-              )}
-              {groups.length > 0 && !query.trim() && (
+              {threads.length > 0 && !query.trim() && (
                 <>
-                  <Text style={styles.sheetSection}>Groups</Text>
-                  {groups.map((group) => {
-                    const checked = selectedGroupIds.includes(group.id);
+                  <Text style={styles.sheetSection}>Your Threads</Text>
+                  {threads.map((item) => {
+                    const checked = selectedThreadId === item.id;
                     return (
-                      <Pressable key={group.id} accessibilityRole="checkbox" accessibilityState={{ checked }}
-                        accessibilityLabel={`${group.name}, ${group.member_count} members`}
-                        onPress={() => toggleGroup(group.id)} style={styles.person}>
-                        <View style={styles.avatar}><SymbolView name="person.3.fill" tintColor={colors.text} size={18} /></View>
+                      <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ checked }}
+                        accessibilityLabel={`${item.title}, ${item.contribution_count} of ${item.target_count} moments`}
+                        onPress={() => pickThread(item.id)} style={styles.person}>
+                        <View style={styles.avatar}><SymbolView name="square.stack.fill" tintColor={colors.text} size={17} /></View>
                         <View style={styles.personCopy}>
-                          <Text style={styles.personName}>{group.name}</Text>
-                          <Text style={styles.username}>{group.member_count} {group.member_count === 1 ? 'member' : 'members'}</Text>
+                          <Text numberOfLines={1} style={styles.personName}>{item.title}</Text>
+                          <Text style={styles.username}>{item.contribution_count} of {item.target_count} moments</Text>
                         </View>
                         <View style={[styles.check, checked && styles.checkOn]}>
                           {checked ? <SymbolView name="checkmark" tintColor="#FFFFFF" size={15} /> : null}
@@ -620,7 +654,7 @@ export default function CameraScreen() {
                       </Pressable>
                     );
                   })}
-                  {friends.length > 0 && <Text style={styles.sheetSection}>Friends · one Together moment</Text>}
+                  {friends.length > 0 && <Text style={styles.sheetSection}>Start a new Thread with</Text>}
                 </>
               )}
               {filtered.map((person) => {
@@ -641,16 +675,7 @@ export default function CameraScreen() {
               })}
             </ScrollView>
           ) : null}
-          {friends.length || groups.length ? (
-            <Pressable accessibilityRole="button"
-              accessibilityLabel={recipientCount ? `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}` : 'Send. Choose friends or groups first'}
-              accessibilityState={{ disabled: busy || !recipientCount }}
-              disabled={busy || !recipientCount}
-              onPress={() => void send()}
-              style={({ pressed }) => [styles.sheetSend, !recipientCount && styles.disabled, pressed && styles.pressedArt]}>
-              <Image source={require('../../../assets/images/doodles/paper-plane.png')} tintColor="#FFFFFF" style={styles.sendDoodleLarge} contentFit="contain" />
-            </Pressable>
-          ) : (
+          {friends.length || threads.length ? null : (
             <View style={styles.noFriends}>
               <Pressable accessibilityRole="button" accessibilityLabel="No friends yet. Open Friends" onPress={openFriendDiscovery}
                 style={({ pressed }) => [styles.noFriendsArtButton, pressed && styles.pressedArt]}>
@@ -664,7 +689,23 @@ export default function CameraScreen() {
               </Pressable>}
             </View>
           )}
-        </View>
+        </Animated.View>
+        {/* One send control at a time: it appears only once someone is picked, and names who gets it. */}
+        {recipientCount > 0 && (
+          <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(160)} exiting={reduceMotion ? undefined : FadeOut.duration(120)}
+            style={[styles.sendBarWrap, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Send to ${recipientNames}`}
+              disabled={busy} onPress={() => void send()}
+              style={({ pressed }) => [styles.sendBar, pressed && styles.sendBarPressed]}>
+              <GlassCapsule interactive />
+              <Text numberOfLines={1} style={styles.sendBarNames}>{recipientNames}</Text>
+              <View style={styles.sendBarArrow}>
+                <GlassCapsule interactive />
+                {busy ? <ActivityIndicator color="#FFFFFF" /> : <SymbolView name="arrow.up" tintColor="#FFFFFF" size={22} weight="bold" />}
+              </View>
+            </Pressable>
+          </Animated.View>
+        )}
       </Modal>
     </View>
   );
@@ -709,7 +750,7 @@ const styles = StyleSheet.create({
   glassFallback: { backgroundColor: '#151518B8', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF33' },
   modeRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 28, zIndex: 2 },
   modeItem: { alignItems: 'center', gap: 5, minHeight: 32, justifyContent: 'center' },
-  modeText: { color: '#FFFFFF99', fontSize: 13, fontWeight: '700', letterSpacing: 1.6 },
+  modeText: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '700', letterSpacing: 1.6 },
   modeTextOn: { color: '#FFFFFF' },
   modeHidden: { opacity: 0 },
   modeDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: 'transparent' },
@@ -724,6 +765,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 140,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12,
   },
+  shutterGap: { width: RING_SIZE, height: RING_SIZE, flexShrink: 0 },
+  centerSlot: { ...StyleSheet.absoluteFill, paddingTop: space.md, alignItems: 'center', justifyContent: 'center' },
   shutterSide: { flexBasis: 0, flexGrow: 1, minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   flipIcon: { width: 37, height: 37 },
   photoStack: { width: 45, height: 43 },
@@ -747,6 +790,12 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.38 },
   sendControl: { width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, overflow: 'hidden' },
   scrim: { flex: 1, backgroundColor: '#00000066' },
+  sendBarWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: space.md, paddingTop: 10 },
+  sendBar: { height: 64, borderRadius: 32, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', paddingLeft: 24, paddingRight: 7, gap: 12 },
+  sendBarPressed: { opacity: 0.8 },
+  sendBarNames: { flex: 1, color: '#FFFFFF', fontSize: 17, fontWeight: '600', letterSpacing: -0.2 },
+  // A second, nested glass layer with a fine rim so the circle reads clearly inside the bar.
+  sendBarArrow: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF8C', alignItems: 'center', justifyContent: 'center' },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0, height: '72%', backgroundColor: colors.surface,
     borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: space.lg, paddingBottom: 34,
@@ -754,12 +803,11 @@ const styles = StyleSheet.create({
   handle: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.hairline, marginTop: 9, marginBottom: 15 },
   sheetHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sheetTitle: { color: colors.text, fontSize: 22, fontWeight: '700', letterSpacing: -0.4 },
-  sheetSend: { alignSelf: 'center', width: 76, height: 76, borderRadius: 38, marginTop: 10, ...paperActionSurface, alignItems: 'center', justifyContent: 'center' },
   sendDoodleLarge: { width: 38, height: 38 },
   sameMoment: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
   search: { height: 48, borderRadius: 16, backgroundColor: colors.raised, paddingHorizontal: 15, marginVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 9 },
   searchInput: { flex: 1, height: '100%', color: colors.text, fontSize: 16 },
-  friendList: { paddingBottom: 30 },
+  friendList: { paddingBottom: 150 }, // room for the send button floating over the list
   person: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
   avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: colors.text, fontSize: 17, fontFamily: roundedLabelFont },

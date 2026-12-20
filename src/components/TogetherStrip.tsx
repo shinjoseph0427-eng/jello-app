@@ -66,6 +66,6 @@ const styles = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to top, rgba(0,0,0,0.75), rgba(0,0,0,0) 60%)' },
   copy: { padding: 9, gap: 2 },
   title: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  status: { color: '#FFFFFFB3', fontSize: 12, fontWeight: '600' },
+  status: { color: '#FFFFFFD0', fontSize: 12, fontWeight: '600' },
   statusTurn: { color: '#FFFFFF', fontWeight: '800' },
 });

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -70,6 +70,8 @@ function AppServices() {
 }
 
 export default function RootLayout() {
+  const segments = useSegments();
+  const paperChrome = segments[0] === 'onboarding' && (segments[1] === 'notifications' || segments[1] === 'invite');
   const reduceMotion = useReducedMotion();
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } }));
   useEffect(() => {
@@ -84,9 +86,9 @@ export default function RootLayout() {
     void Notifications.getLastNotificationResponseAsync().then(openNotification).catch(() => undefined);
     return () => subscription.remove();
   }, []);
-  return <GestureHandlerRootView style={{ flex: 1 }}><QueryClientProvider client={queryClient}><AuthProvider><AppServices /><StatusBar style="dark" /><Stack screenOptions={{
+  return <GestureHandlerRootView style={{ flex: 1 }}><QueryClientProvider client={queryClient}><AuthProvider><AppServices /><StatusBar style={paperChrome ? 'dark' : 'light'} /><Stack screenOptions={{
     headerShown: false,
     animation: reduceMotion ? 'none' : 'slide_from_right',
-    contentStyle: { backgroundColor: '#FAF9F6' },
+    contentStyle: { backgroundColor: '#4F5149' },
   }} /><PhotoDeliveryBanner /></AuthProvider></QueryClientProvider></GestureHandlerRootView>;
 }

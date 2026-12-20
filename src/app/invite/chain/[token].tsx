@@ -84,16 +84,16 @@ export default function ChainInviteScreen() {
   );
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FAF9F6' },
+  screen: { flex: 1, backgroundColor: '#4F5149' },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
   },
-  mark: { color: '#6F6C67', fontSize: 13, fontWeight: '700', letterSpacing: 1.2 },
+  mark: { color: '#FFFFFFD9', fontSize: 13, fontWeight: '700', letterSpacing: 1.2 },
   title: {
-    color: '#171717',
+    color: '#FFFFFF',
     fontSize: 38,
     lineHeight: 42,
     fontWeight: '800',
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   copy: {
-    color: '#6F6C67',
+    color: '#FFFFFFD9',
     fontSize: 17,
     lineHeight: 25,
     textAlign: 'center',
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   private: {
-    color: '#8A8780',
+    color: '#FFFFFFC7',
     fontSize: 12,
     lineHeight: 18,
     textAlign: 'center',

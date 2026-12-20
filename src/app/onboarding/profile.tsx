@@ -141,6 +141,7 @@ export default function ProfileOnboardingScreen() {
                 textContentType="name"
                 autoCapitalize="words"
                 placeholder="Your name"
+                keyboardAppearance="dark"
                 placeholderTextColor={colors.secondary}
                 style={styles.input}
               />
@@ -155,6 +156,7 @@ export default function ProfileOnboardingScreen() {
                   autoCapitalize="none"
                   autoCorrect={false}
                   placeholder="username"
+                  keyboardAppearance="dark"
                   placeholderTextColor={colors.secondary}
                   style={styles.usernameInput}
                 />

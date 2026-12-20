@@ -154,7 +154,7 @@ export default function RewindScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000000' },
   loading: { marginTop: 160 },
-  note: { color: '#FFFFFFB3', fontSize: 15, textAlign: 'center', marginTop: 160 },
+  note: { color: '#FFFFFFD0', fontSize: 15, textAlign: 'center', marginTop: 160 },
   top: { position: 'absolute', top: 0, right: 0, paddingHorizontal: space.md, paddingTop: 8 },
   iconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#242426CC', alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   progress: { position: 'absolute', top: 64, left: space.md, right: 72, flexDirection: 'row', gap: 4 },
@@ -173,5 +173,5 @@ const styles = StyleSheet.create({
   share: { minHeight: 50, borderRadius: 25, paddingHorizontal: 22, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 8 },
   shareText: { color: '#000000', fontWeight: '800', fontSize: 16 },
   disabled: { opacity: 0.6 },
-  consent: { color: '#FFFFFF99', fontSize: 12, textAlign: 'center', paddingHorizontal: space.lg },
+  consent: { color: '#FFFFFFCC', fontSize: 12, textAlign: 'center', paddingHorizontal: space.lg },
 });
