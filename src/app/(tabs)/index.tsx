@@ -474,8 +474,6 @@ export default function CameraScreen() {
                     </Pressable>
                   )}
                 </>
-              ) : guide.showNudge ? (
-                <View pointerEvents="none" style={styles.tip}><Text style={styles.tipText}>share your first 3 seconds ✨</Text></View>
               ) : null}
             </View>
             {targetLabel && <View pointerEvents="none" style={styles.targetChip}><Text style={styles.targetChipText}>{targetLabel}</Text></View>}
@@ -697,9 +695,6 @@ const styles = StyleSheet.create({
   cameraArea: { flex: 1, minHeight: 0 },
   frame: { flex: 1, overflow: 'hidden', backgroundColor: '#18181A' },
   cameraPreview: { width: '100%', height: '100%', position: 'absolute', left: 0, top: 0 },
-  tip: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '76%', paddingHorizontal: 8, paddingVertical: 5, borderRadius: 14, backgroundColor: '#161619C7' },
-  tipIcon: { width: 19, height: 19 },
-  tipText: { flexShrink: 1, color: '#FFFFFF', fontSize: 12 },
   previewRecovery: { position: 'absolute', alignSelf: 'center', top: '45%', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 14 },
   cameraHeader: {
     position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center',
