@@ -24,6 +24,7 @@ import { clipMediaAvailable, composeRewind } from '@/features/clips/media';
 import { listFriends, type Friend } from '@/features/jello/api';
 import { MAX_AUTOPLAY, useAutoplayAllowed } from '@/features/playback/autoplay';
 import { track } from '@/lib/analytics';
+import { imageSource, prefetchImages } from '@/lib/media';
 import { colors, space, tertiaryText, type } from '@/theme/tokens';
 
 const numberWords = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
@@ -82,8 +83,8 @@ function Tile({ clip, me, playing, width, chainId, onReact, onMenu }: {
         onLongPress={() => onMenu(clip)}
         style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
         {clip.video_url && playing
-          ? <ClipPlayer uri={clip.video_url} poster={clip.poster_url} muted contentFit="cover" style={StyleSheet.absoluteFill} />
-          : clip.poster_url ? <Image source={clip.poster_url} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+          ? <ClipPlayer uri={clip.video_url} poster={clip.poster_url} posterPath={clip.poster_path} muted contentFit="cover" style={StyleSheet.absoluteFill} />
+          : clip.poster_url ? <Image source={imageSource(clip.poster_url, clip.poster_path)} cachePolicy="memory-disk" recyclingKey={clip.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
         <Text style={styles.tileIndex}>{String(clip.position).padStart(2, '0')}</Text>
         {clip.capture_mode === 'loop' && (
           <View style={styles.loopBadge} accessibilityLabel="Loop">
@@ -134,6 +135,8 @@ export default function ChainDetailScreen() {
     setVisible(viewableItems.flatMap((item) => (item.item.kind === 'clip' && item.isViewable ? [item.item.clip.id] : [])).slice(0, MAX_AUTOPLAY));
   });
   const data = chain.data;
+  // Every poster is tiny: warm them all so scrolling the album never shows a blank tile.
+  if (data) prefetchImages(data.contributions.map((clip) => ({ url: clip.poster_url, path: clip.poster_path })));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['chain', id] });
 
   if (chain.isLoading)

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
@@ -11,8 +11,9 @@ import { GlassCapsule } from '@/components/GlassCapsule';
 import { LightMesh } from '@/components/LightMesh';
 import { INK_GLASS } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
-import { listMyChains, type ChainSummary } from '@/features/chains/api';
+import { getChain, listMyChains, type ChainSummary } from '@/features/chains/api';
 import { useAutoplayAllowed } from '@/features/playback/autoplay';
+import { imageSource } from '@/lib/media';
 import { colors } from '@/theme/tokens';
 
 const GAP = 14;
@@ -32,7 +33,12 @@ function Badge({ label, solid, light }: { label: string; solid?: boolean; light?
   );
 }
 
-function ThreadCard({ chain, me, playing, width }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number }) {
+// Load a Thread's album before it is opened (on screen, or the moment a finger lands), so the
+// detail screen usually renders from cache with no spinner.
+const warmThread = (client: QueryClient, id: string) =>
+  void client.prefetchQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), staleTime: 20_000 }).catch(() => undefined);
+
+function ThreadCard({ chain, me, playing, width, onWarm }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number; onWarm: (id: string) => void }) {
   const yourTurn = chain.status === 'active' && chain.current_participant_id === me && chain.turn_status === 'waiting';
   const complete = chain.status === 'completed';
   const date = new Date(chain.updated_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
@@ -40,12 +46,13 @@ function ThreadCard({ chain, me, playing, width }: { chain: ChainSummary; me: st
   return (
     <Pressable accessibilityRole="button"
       accessibilityLabel={`${chain.title}. ${label.toLowerCase()}. ${chain.contribution_count} of ${chain.target_count} moments.`}
+      onPressIn={() => onWarm(chain.id)}
       onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })}
       style={({ pressed }) => [styles.card, { width, height: width * 1.25 }, pressed && styles.pressed]}>
       {!chain.cover_url && <><LightMesh /><GlassCapsule clear radius={28} /></>}
       {chain.cover_video_url && playing
-        ? <ClipPlayer uri={chain.cover_video_url} poster={chain.cover_url} muted contentFit="cover" style={StyleSheet.absoluteFill} />
-        : chain.cover_url ? <Image source={chain.cover_url} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
+        ? <ClipPlayer uri={chain.cover_video_url} poster={chain.cover_url} posterPath={chain.cover_path ?? undefined} muted contentFit="cover" style={StyleSheet.absoluteFill} />
+        : chain.cover_url ? <Image source={imageSource(chain.cover_url, chain.cover_path ?? undefined)} cachePolicy="memory-disk" recyclingKey={chain.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
       {chain.cover_url && <View style={styles.shade} />}
       <View style={styles.top}>
         <Badge solid={yourTurn} light={!chain.cover_url} label={label} />
@@ -80,12 +87,15 @@ export function ThreadsFeed() {
   const cardWidth = Math.min(width, 560) - 32;
   const query = useQuery({ queryKey: ['chains', me], queryFn: listMyChains, enabled: Boolean(me), staleTime: 15_000 });
   const chains = order(query.data ?? [], me);
+  const queryClient = useQueryClient();
   const [playingId, setPlayingId] = useState<string>();
   const autoplay = useAutoplayAllowed();
   const [refreshing, setRefreshing] = useState(false);
   // FlatList needs a stable callback; a lazy state initializer gives one without touching refs.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<ChainSummary>[] }) => {
-    setPlayingId(viewableItems.find((item) => item.isViewable)?.item.id);
+    const visible = viewableItems.filter((item) => item.isViewable);
+    setPlayingId(visible[0]?.item.id);
+    visible.slice(0, 2).forEach((item) => warmThread(queryClient, item.item.id));
   });
   const refresh = () => {
     setRefreshing(true);
@@ -106,7 +116,7 @@ export function ThreadsFeed() {
       <FlatList
         data={chains}
         keyExtractor={(chain) => chain.id}
-        renderItem={({ item }) => <ThreadCard chain={item} me={me} width={cardWidth} playing={autoplay && item.id === playingId} />}
+        renderItem={({ item }) => <ThreadCard chain={item} me={me} width={cardWidth} playing={autoplay && item.id === playingId} onWarm={(id) => warmThread(queryClient, id)} />}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 110 }, !chains.length && styles.listEmpty]}
         onViewableItemsChanged={onViewable}

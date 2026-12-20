@@ -10,31 +10,71 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getChain, type ChainContribution } from '@/features/chains/api';
 import { track } from '@/lib/analytics';
+import { videoSource } from '@/lib/media';
 import { type } from '@/theme/tokens';
 
 type Playable = ChainContribution & { video_url: string };
 
 // expo-video players are native objects; setting a property is the documented way to control them.
 const setPlayerMuted = (player: VideoPlayer, value: boolean) => { player.muted = value; };
+const restart = (player: VideoPlayer) => { player.currentTime = 0; player.play(); };
 
+const source = (clip: Playable | undefined) => (clip ? videoSource(clip.video_url) : null);
+
+// Double-buffered playback (the approach story players use): while one clip plays, the next one
+// is already loaded and paused in a second player, so moving on is an instant swap instead of a
+// network round trip. After the swap, the free player starts loading the clip after that.
 function Player({ clips, startAt, me, onEnd }: { clips: Playable[]; startAt: number; me: string | undefined; onEnd: () => void }) {
   const [index, setIndex] = useState(startAt);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
-  const player = useVideoPlayer({ uri: clips[startAt]!.video_url }, (instance) => {
+  const [active, setActive] = useState<0 | 1>(0);
+  // Which clip each player currently holds.
+  const [slots, setSlots] = useState<[number, number]>([startAt, startAt + 1]);
+  const first = useVideoPlayer(source(clips[startAt]), (instance) => {
     instance.loop = false;
     instance.play();
   });
-  useEffect(() => { setPlayerMuted(player, muted); }, [muted, player]);
-  const go = (next: number) => {
-    if (next < 0) next = 0;
+  const second = useVideoPlayer(source(clips[startAt + 1]), (instance) => {
+    instance.loop = false;
+  });
+  const players = [first, second] as const;
+  const player = players[active];
+  useEffect(() => {
+    setPlayerMuted(first, muted);
+    setPlayerMuted(second, muted);
+  }, [muted, first, second]);
+
+  const go = (target: number) => {
+    const next = Math.max(0, target);
     const clip = clips[next];
     if (!clip) return onEnd();
+    const other = active === 0 ? 1 : 0;
+    player.pause();
     setIndex(next);
     setPaused(false);
-    void player.replaceAsync({ uri: clip.video_url }).then(() => player.play());
+    if (slots[other] === next) {
+      // Preloaded: swap instantly, then refill the freed player with the clip after this one.
+      restart(players[other]);
+      setActive(other);
+      const after = clips[next + 1];
+      const refill: [number, number] = [...slots];
+      refill[active] = next + 1;
+      setSlots(refill);
+      if (after) void player.replaceAsync(videoSource(after.video_url)).catch(() => undefined);
+      return;
+    }
+    // Jumped somewhere not preloaded (e.g. back): load it here and preload its successor.
+    const refill: [number, number] = [...slots];
+    refill[active] = next;
+    refill[other] = next + 1;
+    setSlots(refill);
+    void player.replaceAsync(videoSource(clip.video_url)).then(() => player.play()).catch(() => undefined);
+    const after = clips[next + 1];
+    if (after) void players[other].replaceAsync(videoSource(after.video_url)).catch(() => undefined);
   };
-  useEventListener(player, 'playToEnd', () => go(index + 1));
+  useEventListener(first, 'playToEnd', () => { if (active === 0) go(index + 1); });
+  useEventListener(second, 'playToEnd', () => { if (active === 1) go(index + 1); });
   const togglePause = () => {
     if (paused) player.play();
     else player.pause();
@@ -43,7 +83,8 @@ function Player({ clips, startAt, me, onEnd }: { clips: Playable[]; startAt: num
   const current = clips[index]!;
   return (
     <View style={StyleSheet.absoluteFill}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
+      <VideoView player={first} style={[StyleSheet.absoluteFill, active !== 0 && styles.hidden]} contentFit="contain" nativeControls={false} />
+      <VideoView player={second} style={[StyleSheet.absoluteFill, active !== 1 && styles.hidden]} contentFit="contain" nativeControls={false} />
       {/* Tap left/right thirds to step, middle to pause. */}
       <View style={styles.zones}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous moment" style={styles.zone} onPress={() => go(index - 1)} />

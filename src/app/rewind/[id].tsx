@@ -1,3 +1,4 @@
+import { videoSource } from '@/lib/media';
 import { useQuery } from '@tanstack/react-query';
 import { useEventListener } from 'expo';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -31,7 +32,7 @@ function RewindPlayer({ rewind, onFinished }: { rewind: RewindDetail; onFinished
   const clips = rewind.clips.filter((clip) => clip.video_url);
   const [index, setIndex] = useState(0);
   const [showTitle, setShowTitle] = useState(true);
-  const player = useVideoPlayer(clips[0]?.video_url ? { uri: clips[0].video_url } : null, (instance) => {
+  const player = useVideoPlayer(clips[0]?.video_url ? videoSource(clips[0].video_url) : null, (instance) => {
     instance.loop = false;
     instance.play();
   });
@@ -44,7 +45,7 @@ function RewindPlayer({ rewind, onFinished }: { rewind: RewindDetail; onFinished
     const clip = clips[next];
     if (!clip?.video_url) { onFinished(); return; }
     setIndex(next);
-    void player.replaceAsync({ uri: clip.video_url }).then(() => player.play());
+    void player.replaceAsync(videoSource(clip.video_url)).then(() => player.play());
   });
   const current = clips[index];
   return (

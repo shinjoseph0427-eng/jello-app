@@ -91,8 +91,9 @@ export async function uploadClipFiles(paths: ClipPaths, videoUri: string, poster
   const storage = client().storage.from('jello-clips');
   const [video, poster] = await Promise.all([new File(videoUri).arrayBuffer(), new File(posterUri).arrayBuffer()]);
   const results = await Promise.all([
-    storage.upload(paths.video_path, video, { contentType: 'video/mp4', cacheControl: '3600', upsert: true }),
-    storage.upload(paths.poster_path, poster, { contentType: 'image/jpeg', cacheControl: '3600', upsert: true }),
+    // Paths are unique per upload and never rewritten, so the files are immutable: let every cache keep them.
+    storage.upload(paths.video_path, video, { contentType: 'video/mp4', cacheControl: '31536000', upsert: true }),
+    storage.upload(paths.poster_path, poster, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: true }),
   ]);
   const failed = results.find((result) => result.error);
   if (failed?.error) throw failed.error;
