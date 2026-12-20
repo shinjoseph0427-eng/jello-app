@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { GlassCapsule } from '@/components/GlassCapsule';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarUrl } from '@/features/jello/api';
 import { colors, roundedLabelFont, space } from '@/theme/tokens';
@@ -35,6 +36,7 @@ export function ProfileCircle({ size }: { size?: number } = {}) {
   return <Pressable accessibilityRole="button" accessibilityLabel="Open profile"
       onPress={() => router.push('/profile')} style={[styles.target, size ? { width: size, height: size } : undefined]}>
       <View style={[styles.avatar, size ? { width: size, height: size, borderRadius: size / 2 } : undefined]}>
+        <GlassCapsule interactive clear />
         {avatar ? <Image source={avatar} style={StyleSheet.absoluteFill} contentFit="cover" />
           : <Text style={styles.initial}>{profile?.display_name?.trim()[0]?.toUpperCase() || 'J'}</Text>}
       </View>
@@ -47,6 +49,7 @@ const styles = StyleSheet.create({
   actions: { position: 'absolute', left: 0 },
   floating: { position: 'absolute', right: space.md, top: 12, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
   target: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: AppTheme.avatarSize.header, height: AppTheme.avatarSize.header, borderRadius: AppTheme.avatarSize.header / 2, overflow: 'hidden', backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
-  initial: { color: colors.text, fontSize: 17, fontFamily: roundedLabelFont },
+  avatar: { width: AppTheme.avatarSize.header, height: AppTheme.avatarSize.header, borderRadius: AppTheme.avatarSize.header / 2, overflow: 'hidden', backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  // White with a soft shadow reads on both the camera and the light screens behind clear glass.
+  initial: { color: '#FFFFFF', fontSize: 17, fontFamily: roundedLabelFont, textShadowColor: '#00000059', textShadowRadius: 4 },
 });

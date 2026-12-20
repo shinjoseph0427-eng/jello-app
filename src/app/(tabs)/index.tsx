@@ -298,12 +298,16 @@ export default function CameraScreen() {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
-        allowsEditing: true,
-        videoMaxDuration: CLIP_MAX_MS / 1000,
+        allowsEditing: false,
         quality: 1,
       });
       const asset = result.canceled ? null : result.assets[0];
       if (!asset) return;
+      // Only videos that are already 3 seconds or shorter (small rounding allowance). No trimming.
+      if (!asset.duration || asset.duration > CLIP_MAX_MS + 150) {
+        Alert.alert('Too long', 'Choose a video that’s 3 seconds or shorter.');
+        return;
+      }
       setGalleryPreview(asset.uri);
       accept(asset.uri, 'library');
     } catch {
