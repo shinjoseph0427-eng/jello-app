@@ -40,7 +40,7 @@ export default function NewChainScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <Eyebrow>New Thread</Eyebrow>
           <EditorialTitle>How far can 3 seconds go?</EditorialTitle>
-          <Body muted>Pick a prompt, record your moment, pass it on. Nobody sees the whole thing until it’s finished.</Body>
+          <Body muted>Pick a prompt, record your moment, pass it on. Everyone in the Thread watches it grow.</Body>
 
           <View style={styles.list} accessibilityRole="radiogroup">
             {chainPrompts.map((prompt) => {
