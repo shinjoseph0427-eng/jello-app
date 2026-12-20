@@ -59,7 +59,14 @@ export async function getChain(chainId: string): Promise<Chain | null> {
   if (!chain) return null;
   const paths = chain.contributions.flatMap((item) => [item.storage_path, item.poster_path]);
   const urls = await clipSignedUrls(paths);
-  return { ...chain, contributions: chain.contributions.map((item) => ({ ...item, video_url: urls.get(item.storage_path), poster_url: urls.get(item.poster_path) })) };
+  // Storage refuses to sign clips that were reported by you or taken down after reports, so a
+  // contribution without a URL is hidden: leave it out of the album rather than show a hole.
+  return {
+    ...chain,
+    contributions: chain.contributions
+      .map((item) => ({ ...item, video_url: urls.get(item.storage_path), poster_url: urls.get(item.poster_path) }))
+      .filter((item) => Boolean(item.video_url)),
+  };
 }
 
 export async function listMyChains(): Promise<ChainSummary[]> {
