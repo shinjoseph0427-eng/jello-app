@@ -39,6 +39,7 @@ import { colors, radius, space } from '@/theme/tokens';
 import { GroupMoments } from '@/components/GroupMoments';
 import { TogetherStrip } from '@/components/TogetherStrip';
 import { ThreadJournal } from '@/components/thread/ThreadJournal';
+import { ThreadsFeed } from '@/components/thread/ThreadsFeed';
 import { groupsQuery } from '@/features/groups/queries';
 import { listMyChains } from '@/features/chains/api';
 
@@ -91,7 +92,9 @@ function groupMoments(moments: Moment[], period: DateGroup, defaultColumns: numb
 
 export default function MomentsScreen() {
   const { momentId, group } = useLocalSearchParams<{ momentId?: string; group?: string }>();
-  return <MomentsJournal momentId={momentId} groupId={group} />;
+  // Moments is Threads only. Older links to a moment or group still open the journal.
+  if (momentId || group) return <MomentsJournal momentId={momentId} groupId={group} />;
+  return <ThreadsFeed />;
 }
 
 export function MomentsJournal({ friendId, friendName, momentId, groupId: groupParam }: {

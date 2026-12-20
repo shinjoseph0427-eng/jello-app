@@ -13,7 +13,7 @@ export type Chain = {
   /** Mystery: before the reveal, contributions/participants only contain you. */
   revealed: boolean; contribution_count: number; my_position: number | null; is_last_contributor: boolean; passed_by_name: string | null;
 };
-export type ChainSummary = { id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null; contribution_count: number; cover_path: string | null; updated_at: string; cover_url?: string };
+export type ChainSummary = { id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null; contribution_count: number; cover_path: string | null; updated_at: string; cover_url?: string; cover_video_url?: string };
 export type ChainInvite = { chain_id: string; chain_title: string; prompt_key: ChainPromptKey; instruction: string; inviter_name: string; expires_at: string };
 
 function client() { if (!supabase) throw new Error('Supabase is not configured.'); return supabase; }
@@ -46,6 +46,12 @@ export async function getChain(chainId: string): Promise<Chain | null> {
 
 export async function listMyChains(): Promise<ChainSummary[]> {
   const rows = await rpc<ChainSummary[]>('list_my_chains') ?? [];
-  const urls = await clipSignedUrls(rows.flatMap((item) => item.cover_path ? [item.cover_path] : []));
-  return rows.map((item) => ({ ...item, cover_url: item.cover_path ? urls.get(item.cover_path) : undefined }));
+  // Covers are posters; the clip itself sits next to it with the same name (.mp4).
+  const videoOf = (path: string) => path.replace(/\.jpg$/, '.mp4');
+  const urls = await clipSignedUrls(rows.flatMap((item) => item.cover_path ? [item.cover_path, videoOf(item.cover_path)] : []));
+  return rows.map((item) => ({
+    ...item,
+    cover_url: item.cover_path ? urls.get(item.cover_path) : undefined,
+    cover_video_url: item.cover_path ? urls.get(videoOf(item.cover_path)) : undefined,
+  }));
 }
