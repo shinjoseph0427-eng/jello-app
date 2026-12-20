@@ -19,12 +19,22 @@ export type Chain = {
   current_participant_id: string | null; current_participant_name: string | null; turn_expires_at: string | null;
   created_at: string; completed_at: string | null; participants: ChainParticipant[]; contributions: ChainContribution[];
   /** Open Thread: true once you accepted your place. Until then no clips are returned. */
+  /** Open spots: slots minus moments minus live claims (older servers leave these out). */
+  spots_left?: number; open_invites?: number; my_claim_expires_at?: string | null;
+  my_state?: ChainParticipant['state'] | null; invite_open?: boolean; start_mode?: 'self' | 'group';
   can_view: boolean; contribution_count: number; my_position: number | null; is_last_contributor: boolean; passed_by_name: string | null;
 };
 export type ChainSummary = {
   id: string; title: string; status: Chain['status']; turn_status: Chain['turn_status']; current_participant_id: string | null;
   contribution_count: number; target_count: number; cover_path: string | null; cover_mode: 'video' | 'loop' | null;
   created_at: string; updated_at: string; cover_url?: string; cover_video_url?: string;
+  /** You already added your moment (older servers leave this out). */
+  i_added?: boolean;
+  spots_left?: number;
+  /** You can add your moment right now (joined, not added yet, a spot is free). */
+  can_add?: boolean;
+  /** You were passed this and haven't joined yet. */
+  invited?: boolean;
 };
 export type ChainInvite = { chain_id: string; chain_title: string; prompt_key: ChainPromptKey; instruction: string; inviter_name: string; expires_at: string };
 
@@ -38,15 +48,28 @@ async function rpc<T>(name: string, args?: Record<string, unknown>) {
 export const createChain = (prompt: ChainPromptKey, title: string, instruction: string, targetCount = 5) =>
   rpc<string>('create_chain', { prompt, chain_title: title, recording_instruction: instruction, desired_count: targetCount });
 
+export const createGroupChain = (title: string, slots: 5 | 10, memberIds: string[]) =>
+  rpc<string>('create_group_chain', { chain_title: title, desired_count: slots, member_ids: memberIds });
+
+export const startThreadWithClip = (paths: ClipPaths, friendIds: string[], title: string, captureMode: 'video' | 'loop' = 'video') =>
+  rpc<string>('start_thread_with_clip', { ...paths, friend_ids: friendIds, chain_title: title, allow_export: true, capture_mode: captureMode })
+    .then((value) => { wakeNotificationWorker(); return value; });
+
 export const contributeChain = (paths: ClipPaths, chainId: string, exportAllowed = true, captureMode: 'video' | 'loop' = 'video') =>
   rpc<string>('contribute_chain', { target_chain: chainId, ...paths, allow_export: exportAllowed, capture_mode: captureMode })
     .then((value) => { wakeNotificationWorker(); return value; });
 export const acceptChainTurn = (chainId: string) => rpc<void>('accept_chain_turn', { target_chain: chainId });
+export const deleteChainClip = (contributionId: string) => rpc<void>('delete_chain_contribution', { target_contribution: contributionId });
 export const reactToChainClip = (contributionId: string, reaction: ChainReaction | null) =>
   rpc<void>('react_chain_contribution', { target_contribution: contributionId, reaction });
 export const setChainExportConsent = (contributionId: string, allowed: boolean) =>
   rpc<void>('set_chain_export_consent', { target_contribution: contributionId, allowed });
 export const passChain = (chainId: string, userId: string) => rpc<void>('pass_chain', { target_chain: chainId, next_user: userId }).then((value) => { wakeNotificationWorker(); return value; });
+/** Pass to several friends at once; first come, first served. */
+export const passChainMany = (chainId: string, friendIds: string[]) =>
+  rpc<number>('pass_chain_many', { target_chain: chainId, friend_ids: friendIds }).then((value) => { wakeNotificationWorker(); return value; });
+/** Hold a spot for 10 minutes while you record. */
+export const claimChainSlot = (chainId: string) => rpc<string>('claim_chain_slot', { target_chain: chainId });
 export const declineChain = (chainId: string) => rpc<void>('decline_chain', { target_chain: chainId });
 export const finishChain = (chainId: string) => rpc<void>('finish_chain', { target_chain: chainId }).then((value) => { wakeNotificationWorker(); return value; });
 export const createChainInvite = (chainId: string) => rpc<string>('create_chain_invite', { target_chain: chainId });

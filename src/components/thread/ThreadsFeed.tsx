@@ -2,8 +2,9 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useState } from 'react';
+import { ActionSheetIOS, Alert, FlatList, LayoutAnimation, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '@/components/AmbientBackground';
 import { ClipPlayer } from '@/components/ClipPlayer';
@@ -13,16 +14,34 @@ import { ProfileCircle } from '@/components/MainTabHeader';
 import { INK_GLASS } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getChain, listMyChains, type ChainSummary } from '@/features/chains/api';
+import { summaryCanAdd } from '@/features/chains/rules';
 import { useAutoplayAllowed } from '@/features/playback/autoplay';
+import { track } from '@/lib/analytics';
 import { imageSource } from '@/lib/media';
 import { colors } from '@/theme/tokens';
 
 const GAP = 14;
 
-function order(chains: ChainSummary[], me: string | undefined) {
-  const rank = (chain: ChainSummary) =>
-    chain.status === 'active' && chain.current_participant_id === me && chain.turn_status === 'waiting' ? 0 : chain.status === 'active' ? 1 : 2;
-  return [...chains].sort((a, b) => rank(a) - rank(b) || Date.parse(b.updated_at) - Date.parse(a.updated_at));
+type SortMode = 'smart' | 'recent' | 'fullest' | 'complete';
+const SORTS: { mode: SortMode; label: string }[] = [
+  { mode: 'smart', label: 'Your turn first' },
+  { mode: 'recent', label: 'Most recent' },
+  { mode: 'fullest', label: 'Almost complete' },
+  { mode: 'complete', label: 'Completed first' },
+];
+const SORT_KEY = 'jello.thread-sort.v1';
+
+function order(chains: ChainSummary[], me: string | undefined, mode: SortMode) {
+  const recent = (a: ChainSummary, b: ChainSummary) => Date.parse(b.updated_at) - Date.parse(a.updated_at);
+  const yourTurn = (chain: ChainSummary) => chain.status === 'active' && (summaryCanAdd(chain) || Boolean(chain.invited));
+  const rank = (chain: ChainSummary) => (yourTurn(chain) ? 0 : chain.status === 'active' ? 1 : 2);
+  const fill = (chain: ChainSummary) => chain.contribution_count / Math.max(1, chain.target_count);
+  const list = [...chains];
+  if (mode === 'recent') return list.sort(recent);
+  // Closest to done first, among the ones still growing; finished albums after.
+  if (mode === 'fullest') return list.sort((a, b) => Number(a.status === 'completed') - Number(b.status === 'completed') || fill(b) - fill(a) || recent(a, b));
+  if (mode === 'complete') return list.sort((a, b) => Number(b.status === 'completed') - Number(a.status === 'completed') || recent(a, b));
+  return list.sort((a, b) => rank(a) - rank(b) || recent(a, b));
 }
 
 function Badge({ label, solid, light }: { label: string; solid?: boolean; light?: boolean }) {
@@ -40,10 +59,12 @@ const warmThread = (client: QueryClient, id: string) =>
   void client.prefetchQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), staleTime: 20_000 }).catch(() => undefined);
 
 function ThreadCard({ chain, me, playing, width, onWarm }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number; onWarm: (id: string) => void }) {
-  const yourTurn = chain.status === 'active' && chain.current_participant_id === me && chain.turn_status === 'waiting';
+  // Yours to add (or you were passed it): first come, first served, so it goes on top.
+  const yourTurn = chain.status === 'active' && (summaryCanAdd(chain) || Boolean(chain.invited));
+  const left = chain.spots_left ?? Math.max(0, chain.target_count - chain.contribution_count);
   const complete = chain.status === 'completed';
   const date = new Date(chain.updated_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-  const label = yourTurn ? 'YOUR TURN' : complete ? 'COMPLETE' : 'GROWING';
+  const label = complete ? 'COMPLETE' : yourTurn ? (left === 1 ? '1 SPOT LEFT' : 'ADD YOURS') : 'GROWING';
   return (
     <Pressable accessibilityRole="button"
       accessibilityLabel={`${chain.title}. ${label.toLowerCase()}. ${chain.contribution_count} of ${chain.target_count} moments.`}
@@ -87,7 +108,30 @@ export function ThreadsFeed() {
   const { width } = useWindowDimensions();
   const cardWidth = Math.min(width, 560) - 32;
   const query = useQuery({ queryKey: ['chains', me], queryFn: listMyChains, enabled: Boolean(me), staleTime: 15_000 });
-  const chains = order(query.data ?? [], me);
+  const [sort, setSort] = useState<SortMode>('smart');
+  useEffect(() => {
+    void AsyncStorage.getItem(SORT_KEY).then((value) => {
+      if (SORTS.some((item) => item.mode === value)) setSort(value as SortMode);
+    }).catch(() => undefined);
+  }, []);
+  const chains = order(query.data ?? [], me, sort);
+  const chooseSort = (mode: SortMode) => {
+    if (mode === sort) return;
+    // Cards glide to their new places instead of jumping.
+    LayoutAnimation.configureNext(LayoutAnimation.create(320, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    setSort(mode);
+    track('threads_sorted', { mode });
+    void AsyncStorage.setItem(SORT_KEY, mode).catch(() => undefined);
+  };
+  const openSort = () => {
+    const labels = SORTS.map((item) => (item.mode === sort ? `✓ ${item.label}` : item.label));
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions({ title: 'Sort threads', options: [...labels, 'Cancel'], cancelButtonIndex: labels.length },
+        (index) => { const item = SORTS[index]; if (item) chooseSort(item.mode); });
+    } else {
+      Alert.alert('Sort threads', undefined, [...SORTS.map((item, index) => ({ text: labels[index]!, onPress: () => chooseSort(item.mode) })), { text: 'Cancel', style: 'cancel' as const }]);
+    }
+  };
   const queryClient = useQueryClient();
   const [playingId, setPlayingId] = useState<string>();
   const autoplay = useAutoplayAllowed();
@@ -109,6 +153,11 @@ export function ThreadsFeed() {
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <Text accessibilityRole="header" style={styles.heading}>threads</Text>
         <View style={styles.headerActions}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Sort threads, ${SORTS.find((item) => item.mode === sort)?.label}`} hitSlop={8}
+          onPress={openSort} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
+          <SymbolView name="arrow.up.arrow.down" tintColor="#FFFFFF" size={17} weight="semibold" />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Start a Thread" hitSlop={8}
           onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
           <GlassCapsule interactive tintColor={INK_GLASS} />
@@ -156,7 +205,7 @@ const styles = StyleSheet.create({
   shade: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%)' },
   top: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   loop: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#00000047', alignItems: 'center', justifyContent: 'center' },
-  bigCaption: { color: '#FFFFFFB3', fontSize: 14, fontWeight: '600' },
+  bigCaption: { color: '#FFFFFFD0', fontSize: 14, fontWeight: '600' },
   date: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600' },
   progress: { flexDirection: 'row', gap: 4, marginTop: 8 },
   tick: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },

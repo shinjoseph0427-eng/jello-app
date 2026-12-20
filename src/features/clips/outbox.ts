@@ -3,12 +3,13 @@ import * as Crypto from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import { wakeNotificationWorker } from '@/features/jello/api';
 import { track } from '@/lib/analytics';
+import { supabase } from '@/lib/supabase';
 import {
   attachGroupClipReply, ClipSharingUnavailableError, contributeTogether, reserveClipUpload, shareClipToGroups,
   startTogether, uploadClipFiles, verifyClip, type ClipPaths,
 } from './api';
 import type { ClipPoster, PreparedClip } from './media';
-import { contributeChain } from '@/features/chains/api';
+import { contributeChain, startThreadWithClip } from '@/features/chains/api';
 
 // Persistent send queue for 3-second clips. A clip is uploaded once and then attached to every
 // destination (one Together session with the chosen friends, any number of groups, or a reply).
@@ -25,6 +26,8 @@ export type ClipDestinations = {
   contributeTo?: string;
   replyTo?: string;
   chainId?: string;
+  /** Camera send to friends: your clip starts a new Thread with them. */
+  threadStart?: { friendIds: string[]; title: string };
   chainExportAllowed?: boolean;
   /** 'loop' clips already contain their forward-and-reverse frames. */
   chainCaptureMode?: 'video' | 'loop';
@@ -39,7 +42,7 @@ type ClipJob = {
   paths?: ClipPaths;
   uploaded?: boolean;
   verified?: boolean;
-  done: { groups?: boolean; together?: string; contribute?: boolean; reply?: boolean; chain?: boolean };
+  done: { groups?: boolean; together?: string; contribute?: boolean; reply?: boolean; chain?: boolean; threadStart?: string };
   attempts: number;
   createdAt: number;
   nextAttemptAt?: number;
@@ -74,6 +77,28 @@ export const getClipOutboxStatus = () => status;
 export const getClipOutboxFailure = () => failureMessage;
 export const getClipDeliveryVersion = () => deliveryVersion;
 export const getLastTogetherSession = () => lastTogetherSession;
+// Told when a queued clip lands (ok) or is dropped (not ok), so screens can refresh right away.
+const settledListeners = new Set<(destinations: ClipDestinations, ok: boolean) => void>();
+export function onClipSettled(listener: (destinations: ClipDestinations, ok: boolean) => void) {
+  settledListeners.add(listener);
+  return () => { settledListeners.delete(listener); };
+}
+const settle = (destinations: ClipDestinations, ok: boolean) => { for (const listener of settledListeners) listener(destinations, ok); };
+
+/** Your clip for this Thread is still on its way up. */
+export const chainDeliveryPending = (chainId: string) =>
+  [...jobs.values()].some((job) => job.destinations.chainId === chainId && !job.done.chain);
+
+/** Resolves once nothing for this Thread is still sending (or after `timeoutMs`). */
+export function waitForChainDelivery(chainId: string, timeoutMs = 30_000) {
+  if (!chainDeliveryPending(chainId)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(done, timeoutMs);
+    const stop = onClipSettled(() => { if (!chainDeliveryPending(chainId)) done(); });
+    function done() { clearTimeout(timer); stop(); resolve(); }
+  });
+}
+
 export function subscribeClipOutbox(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 
 function hydrate() {
@@ -127,6 +152,9 @@ const PERMANENT = [
   'This Same Moment has ended', 'Group unavailable', 'Clip unavailable', 'Clips can be up to 3 seconds',
   'Clip format isn’t supported', 'Clip is too large', 'Preview image failed validation', 'Storage limit reached',
   'This clip can’t be shared', 'Rate limit exceeded',
+  // Thread: retrying can't fix these, so drop the job and say why instead of spinning forever.
+  'It is not your turn', 'Chain unavailable', 'This Chain turn expired', 'You already added to this Chain',
+  'Accept the Thread first', 'Too many people for this Thread', 'Choose who to send it to', 'This Chain is full', 'This Thread is full',
 ];
 const isPermanent = (error: unknown) =>
   error instanceof ClipSharingUnavailableError || PERMANENT.some((text) => (error as Error)?.message?.startsWith(text));
@@ -180,6 +208,11 @@ async function deliver(job: ClipJob, assertOwner: () => void) {
     track('chain_first_contribution_recorded');
     track('contribution_submitted', { mode: target.chainCaptureMode ?? 'video' });
   }
+  if (target.threadStart && !done.threadStart) {
+    done.threadStart = await startThreadWithClip(paths, target.threadStart.friendIds, target.threadStart.title, target.chainCaptureMode ?? 'video');
+    track('chain_created', { prompt: 'camera' });
+    track('contribution_submitted', { mode: target.chainCaptureMode ?? 'video' });
+  }
   // The push worker sends the caller's own pending notifications, so wake it after attaching.
   wakeNotificationWorker();
   track('clip_shared');
@@ -213,11 +246,13 @@ async function drain() {
         jobs.delete(next.id);
         removeStaged(next);
         delivered = true;
+        settle(next.destinations, true);
       } catch (error) {
         if (version !== userVersion) break;
         if (isPermanent(error)) {
           jobs.delete(next.id);
           removeStaged(next);
+          settle(next.destinations, false);
           failure = error instanceof ClipSharingUnavailableError
             ? 'Video sharing is still in testing. Your clip wasn’t sent.'
             : (error as Error).message || 'A clip couldn’t be sent';
@@ -245,10 +280,17 @@ async function drain() {
 
 /** Queues a prepared clip for every destination. Resolves once it is safely staged on disk. */
 export async function enqueueClip(clip: PreparedClip, poster: ClipPoster, destinations: ClipDestinations) {
+  // The signed-in user normally arrives from AuthProvider. If this module was reloaded after
+  // sign-in (a JS reload or hot update), it lost that; recover it from the live session.
+  if (!activeUserId && supabase) {
+    const { data } = await supabase.auth.getSession();
+    const sessionUser = data.session?.user.id;
+    if (sessionUser) setClipOutboxUser(sessionUser);
+  }
   const ownerId = activeUserId;
   if (!ownerId) throw new Error('Sign in required.');
   const hasTarget = Boolean(destinations.groupIds?.length || destinations.together?.friendIds.length
-    || destinations.contributeTo || destinations.replyTo || destinations.chainId);
+    || destinations.contributeTo || destinations.replyTo || destinations.chainId || destinations.threadStart?.friendIds.length);
   if (!hasTarget) throw new Error('Choose who to send it to.');
   await hydrate();
   if (ownerId !== activeUserId) throw new Error('Account changed.');

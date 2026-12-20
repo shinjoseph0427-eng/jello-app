@@ -5,7 +5,8 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '@/components/Screen';
-import { SettingsAction } from '@/components/SettingsAction';
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { tabActionSize } from '@/components/MainTabHeader';
 import { TERMS_OF_SERVICE_URL } from '@/constants/legal';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarUrl, uploadAvatar } from '@/features/jello/api';
@@ -26,6 +27,7 @@ function Group({ title, rows }: { title?: string; rows: Row[] }) {
     <View style={styles.groupWrap}>
       {title && <Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>}
       <View style={styles.card}>
+        <GlassCapsule radius={26} />
         {rows.map((row, index) => (
           <Fragment key={row.label}>
             {index > 0 && <View style={styles.separator} />}
@@ -81,11 +83,19 @@ export default function ProfileScreen() {
 
   return (
     <Screen>
-      <SettingsAction label="Back" icon="chevron.left" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      {/* Same spot and size as the back button on Friends and the profile circle. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={6}
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={styles.back}>
+        <GlassCapsule interactive />
+        <SymbolView name="chevron.left" tintColor="#FFFFFF" size={18} weight="semibold" />
+      </Pressable>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+        <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={styles.title}>Settings</Text>
+        </View>
 
         <View style={styles.card}>
+          <GlassCapsule radius={26} />
           <View style={styles.profileRow}>
             <Pressable onPress={() => void choosePhoto()} disabled={uploading} accessibilityLabel="Change profile photo" style={styles.avatar}>
               {avatarUrl
@@ -127,11 +137,13 @@ export default function ProfileScreen() {
   );
 }
 
-const CARD = '#1C1C1EE6';
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: 140, gap: 8 },
-  title: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', textAlign: 'center', marginBottom: 16 },
-  card: { backgroundColor: CARD, borderRadius: 26, overflow: 'hidden', borderCurve: 'continuous' },
+  content: { paddingHorizontal: space.lg, paddingBottom: 140, gap: 8 },
+  back: { position: 'absolute', left: space.md, top: 12, zIndex: 10, width: tabActionSize, height: tabActionSize, borderRadius: tabActionSize / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  titleRow: { height: tabActionSize, marginTop: 12, marginBottom: 16, alignItems: 'center', justifyContent: 'center' },
+  title: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', textAlign: 'center' },
+  // Glass cards, each a single pane: rows sit on the glass, separators are hairlines.
+  card: { borderRadius: 26, overflow: 'hidden', borderCurve: 'continuous' },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
   avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.apricot, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarText: { color: '#FFFFFF', fontSize: 26, fontWeight: '800' },

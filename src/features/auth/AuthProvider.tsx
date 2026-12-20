@@ -5,7 +5,7 @@ import { clearPhotoAccessCache, getMyProfile, type Friend } from '@/features/jel
 import { supabase } from '@/lib/supabase';
 import { refreshPushTokenIfGranted } from '@/features/notifications/push';
 import { clearPhotoOutbox, setPhotoOutboxUser } from '@/features/jello/photoOutbox';
-import { setClipOutboxUser } from '@/features/clips/outbox';
+import { onClipSettled, setClipOutboxUser } from '@/features/clips/outbox';
 import { wipeMediaCaches } from '@/lib/media';
 import { dropSnapshot, persistSnapshots, restoreSnapshot } from '@/lib/queryPersistence';
 
@@ -73,6 +73,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);
+
+  // A clip landed (or was dropped): refresh the Thread it went to and the feed, so the screen
+  // shows the server's truth instead of the optimistic state.
+  useEffect(() => onClipSettled((destinations) => {
+    if (destinations.chainId) void queryClient.invalidateQueries({ queryKey: ['chain', destinations.chainId] });
+    if (destinations.chainId || destinations.threadStart) void queryClient.invalidateQueries({ queryKey: ['chains'] });
+  }), [queryClient]);
 
   // Per-account snapshot: restore on sign-in, keep it current while signed in.
   useEffect(() => {

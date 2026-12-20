@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
@@ -15,14 +15,15 @@ import { ClipPlayer } from '@/components/ClipPlayer';
 import { Body, EditorialTitle, Eyebrow, PrimaryButton, QuietButton, ScreenHeader, ThreadProgress } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
-  acceptChainTurn, chainInviteUrl, createChainInvite, declineChain, finishChain, getChain, passChain, reactToChainClip,
+  acceptChainTurn, chainInviteUrl, claimChainSlot, createChainInvite, declineChain, deleteChainClip, finishChain, getChain, reactToChainClip,
   setChainExportConsent, type Chain, type ChainContribution, type ChainReaction,
 } from '@/features/chains/api';
 import { chainPrompt } from '@/features/chains/prompts';
 import { promptBlock, promptReportMedia } from '@/features/clips/safety';
 import { clipMediaAvailable, composeRewind } from '@/features/clips/media';
-import { listFriends, type Friend } from '@/features/jello/api';
 import { MAX_AUTOPLAY, useAutoplayAllowed } from '@/features/playback/autoplay';
+import { canAddMoment, canPassChain, spotsLeft, useChainView } from '@/features/chains/rules';
+import { listFriends, sendFriendRequest } from '@/features/jello/api';
 import { track } from '@/lib/analytics';
 import { imageSource, prefetchImages } from '@/lib/media';
 import { colors, space, tertiaryText, type } from '@/theme/tokens';
@@ -31,24 +32,18 @@ const numberWords = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 
 const reactionIcons: Record<ChainReaction, string> = { heart: '♥', laugh: '😂', fire: '🔥' };
 const GAP = 10;
 
-const hoursLeft = (date: string | null, now: number) => {
-  if (!date) return null;
-  const ms = Date.parse(date) - now;
-  if (ms <= 0) return null;
-  const hours = Math.ceil(ms / 3_600_000);
-  return hours === 1 ? '1 hour left' : `${hours} hours left`;
-};
 const dateLabel = (value: string) => new Date(value).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
 
 type Slot = { kind: 'clip'; clip: ChainContribution } | { kind: 'empty'; position: number };
 
+const spotsText = (left: number) => (left === 1 ? '1 spot left' : `${left} spots left`);
+
 function statusLine(chain: Chain, mine: boolean, canPass: boolean) {
-  const left = chain.target_count - chain.contribution_count;
+  const left = spotsLeft(chain);
   if (chain.status === 'completed') return 'Your Thread is complete.';
-  if (mine) return chain.passed_by_name ? `${chain.passed_by_name} passed you this Thread.` : 'It’s your turn.';
-  if (canPass) return 'Your moment is in. Who should go next?';
-  if (chain.turn_status === 'declined' || chain.turn_status === 'expired') return 'The Thread is waiting for someone new.';
-  if (left === 1) return 'One more moment to go.';
+  if (mine) return chain.passed_by_name ? `${chain.passed_by_name} passed you this Thread. First come, first served.` : 'Add your moment while a spot is left.';
+  if (canPass) return chain.my_position !== null ? 'Your moment is in. Pass it on to fill the spots.' : 'Pass it to your friends, or send a link.';
+  if (left === 0) return 'Every spot is taken. Waiting for the last moments.';
   return 'Our story is growing.';
 }
 
@@ -124,17 +119,19 @@ export default function ChainDetailScreen() {
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
   const autoplay = useAutoplayAllowed();
-  const chain = useQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), enabled: Boolean(id), refetchInterval: 30_000 });
-  const friends = useQuery({ queryKey: ['friends', 'chain-pass'], queryFn: listFriends });
+  // Poll only while this screen is on top; pushes and the outbox refresh it otherwise.
+  const focused = useIsFocused();
+  const chain = useQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), enabled: Boolean(id), refetchInterval: focused ? 30_000 : false });
   const [busy, setBusy] = useState(false);
-  const [choosing, setChoosing] = useState(false);
+  const friends = useQuery({ queryKey: ['friends', 'chain-pass'], queryFn: listFriends });
+  const [requested, setRequested] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [visible, setVisible] = useState<string[]>([]);
   // FlatList needs one stable callback; a lazy state initializer gives that without refs.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<Slot>[] }) => {
     setVisible(viewableItems.flatMap((item) => (item.item.kind === 'clip' && item.isViewable ? [item.item.clip.id] : [])).slice(0, MAX_AUTOPLAY));
   });
-  const data = chain.data;
+  const data = useChainView(chain.data, id);
   // Every poster is tiny: warm them all so scrolling the album never shows a blank tile.
   if (data) prefetchImages(data.contributions.map((clip) => ({ url: clip.poster_url, path: clip.poster_path })));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['chain', id] });
@@ -153,11 +150,11 @@ export default function ChainDetailScreen() {
     );
 
   const prompt = chainPrompt(data.prompt_key);
-  const mine = data.current_participant_id === me && data.turn_status === 'waiting';
   const creator = data.creator_id === me;
-  const canPass = data.status === 'active' && data.current_participant_id === null
-    && (data.is_last_contributor || (creator && data.contribution_count === 0));
-  const timeLeft = hoursLeft(data.turn_expires_at, chain.dataUpdatedAt);
+  // Open spots, first come first served (see features/chains/rules.ts).
+  const mine = canAddMoment(data);
+  const canPass = canPassChain(data, me);
+  const left = spotsLeft(data);
   const completed = data.status === 'completed';
   const instruction = prompt.key === 'custom' ? data.instruction : prompt.instruction;
 
@@ -175,34 +172,39 @@ export default function ChainDetailScreen() {
         setBusy(false);
       }
     };
-    const decline = () => void declineChain(id).then(() => router.back()).catch(() => Alert.alert('Couldn’t skip', 'Try again.'));
+    const decline = () => void declineChain(id).then(() => router.back()).catch(() => router.back());
+    // Filled up (or your invitation lapsed) before you joined: say so before anyone records.
+    const closed = data.status !== 'active' || left === 0 || data.invite_open === false;
     return (
       <Shell>
         <View style={styles.acceptBody}>
-          <Eyebrow>{data.passed_by_name ? `From ${data.passed_by_name}` : 'A Thread for you'}{timeLeft ? ` · ${timeLeft}` : ''}</Eyebrow>
+          <Eyebrow>{data.passed_by_name ? `From ${data.passed_by_name}` : 'A Thread for you'}{closed ? '' : ` · ${spotsText(left)}`}</Eyebrow>
           <EditorialTitle size="title">{data.title}</EditorialTitle>
-          <Body muted>{instruction}</Body>
+          <Body muted>{closed ? 'This Thread filled up before you got in. Start your own and pass it on.' : instruction}</Body>
           <Text style={styles.acceptCount}>{data.contribution_count} of {data.target_count} moments</Text>
         </View>
         <View style={styles.footer}>
-          <PrimaryButton label="Join and watch" icon="arrow.right" busy={busy} onPress={() => void accept()} />
-          <View style={styles.quietRow}><QuietButton label="Not now" onPress={decline} /></View>
+          {closed
+            ? <PrimaryButton label="Start your own Thread" icon="plus" onPress={() => router.replace({ pathname: '/chains/new', params: { mode: 'self' } })} />
+            : <PrimaryButton label="Join and watch" icon="arrow.right" busy={busy} onPress={() => void accept()} />}
+          {!closed && <View style={styles.quietRow}><QuietButton label="Not now" onPress={decline} /></View>}
         </View>
       </Shell>
     );
   }
 
-  const pass = async (friend: Friend) => {
+  // Hold a spot before the camera opens, so nobody faster can take it while you record.
+  const addMoment = async () => {
     setBusy(true);
     try {
-      await passChain(id, friend.id);
-      track('chain_passed');
-      track('thread_passed');
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      setChoosing(false);
-      await refresh();
+      await claimChainSlot(id);
+      router.push({ pathname: '/(tabs)', params: { chain: id } });
     } catch (error) {
-      Alert.alert('Thread not passed', error instanceof Error ? error.message : 'Try again.');
+      const message = error instanceof Error ? error.message : '';
+      // Older servers have no claims yet: just record.
+      if (/claim_chain_slot|function/i.test(message)) router.push({ pathname: '/(tabs)', params: { chain: id } });
+      else Alert.alert(message.includes('full') ? 'This Thread just filled up' : 'Couldn’t start', message.includes('full') ? 'Every spot is taken.' : 'Try again.');
+      void refresh();
     } finally {
       setBusy(false);
     }
@@ -228,10 +230,6 @@ export default function ChainDetailScreen() {
       finally { setBusy(false); }
     })() },
   ]);
-  const decline = () => Alert.alert('Skip this Thread?', 'It goes back to the person who passed it.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Skip', onPress: () => void declineChain(id).then(refresh).catch(() => Alert.alert('Couldn’t skip', 'Try again.')) },
-  ]);
   const react = (clip: ChainContribution) => {
     const choose = async (value: ChainReaction | null) => {
       try {
@@ -249,16 +247,41 @@ export default function ChainDetailScreen() {
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   };
+  const removeMine = (clip: ChainContribution) => Alert.alert('Delete your moment?',
+    completed ? 'It’s removed from this Thread for everyone.' : 'It’s removed for everyone and your spot opens up. You can add a new one while the Thread is open.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void (async () => {
+        setBusy(true);
+        try {
+          await deleteChainClip(clip.id);
+          track('thread_contribution_deleted');
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+          await refresh();
+          void queryClient.invalidateQueries({ queryKey: ['chains'] });
+        } catch {
+          Alert.alert('Not deleted', 'Check your connection and try again.');
+        } finally { setBusy(false); }
+      })() },
+    ]);
   const menu = (clip: ChainContribution) => {
     if (clip.owner_id === me) {
       const next = !clip.export_allowed;
       Alert.alert('Your moment', clip.export_allowed ? 'Included in saved and shared Thread videos.' : 'Left out of saved and shared Thread videos.', [
         { text: next ? 'Allow in saved videos' : 'Leave out of saved videos', onPress: () => void setChainExportConsent(clip.id, next).then(refresh).catch(() => Alert.alert('Not changed', 'Try again.')) },
+        { text: 'Delete my moment', style: 'destructive', onPress: () => removeMine(clip) },
         { text: 'Cancel', style: 'cancel' },
       ]);
       return;
     }
+    const isFriend = (friends.data ?? []).some((friend) => friend.id === clip.owner_id);
+    const addFriend = () => void sendFriendRequest(clip.owner_id).then(() => {
+      setRequested((current) => [...current, clip.owner_id]);
+      track('thread_friend_request_sent');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      Alert.alert('Request sent', `${clip.display_name} will see it in their inbox.`);
+    }).catch((error: unknown) => Alert.alert('Request not sent', error instanceof Error ? error.message : 'Try again.'));
     Alert.alert(clip.display_name, undefined, [
+      ...(!isFriend && !requested.includes(clip.owner_id) ? [{ text: 'Add friend', onPress: addFriend }] : []),
       { text: 'Report', onPress: () => promptReportMedia('chain', clip.id, clip.owner_id, clip.display_name, () => void refresh()) },
       { text: `Block ${clip.display_name}`, style: 'destructive', onPress: () => promptBlock(clip.owner_id, clip.display_name, () => void refresh()) },
       { text: 'Cancel', style: 'cancel' },
@@ -312,14 +335,12 @@ export default function ChainDetailScreen() {
       kind: 'empty' as const, position: data.contribution_count + index + 1,
     }))),
   ];
-  const passable = (friends.data ?? []).filter((friend) => friend.id !== me
-    && !data.contributions.some((clip) => clip.owner_id === friend.id));
   const count = data.contributions.length;
   const playable = data.contributions.some((clip) => clip.video_url);
 
   const header = (
     <View style={styles.header}>
-      <Eyebrow>{dateLabel(data.created_at)} · {data.contribution_count} of {data.target_count} moments{!completed && timeLeft ? ` · ${timeLeft}` : ''}</Eyebrow>
+      <Eyebrow>{dateLabel(data.created_at)} · {data.contribution_count} of {data.target_count} moments{!completed ? ` · ${spotsText(left)}` : ''}</Eyebrow>
       <EditorialTitle size="title">{completed ? `${numberWords[count] ?? count} lives.\nOne story.` : data.title}</EditorialTitle>
       <Body muted>{completed ? data.title : instruction}</Body>
       <ThreadProgress value={data.contribution_count} total={data.target_count} />
@@ -339,25 +360,6 @@ export default function ChainDetailScreen() {
   );
   const footerList = (
     <View>
-      {choosing && (
-        <View style={styles.people}>
-          <Text style={styles.peopleTitle}>Pass it to</Text>
-          {passable.length === 0 && <Body muted>No friends to pass to. Send a link instead.</Body>}
-          {passable.map((friend) => (
-            <Pressable key={friend.id} accessibilityRole="button" accessibilityLabel={`Pass to ${friend.display_name}`}
-              disabled={busy} onPress={() => void pass(friend)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
-              <Text style={styles.personName}>{friend.display_name}</Text>
-              <Text style={styles.handle}>@{friend.username}</Text>
-              <SymbolView name="arrow.right" tintColor={colors.text} size={16} />
-            </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void inviteNew()} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
-            <Text style={styles.personName}>Someone new</Text>
-            <Text style={styles.handle}>Private link · 7 days</Text>
-            <SymbolView name="square.and.arrow.up" tintColor={colors.text} size={16} />
-          </Pressable>
-        </View>
-      )}
       <Text style={styles.footnote}>Long-press a moment to report or block. Long-press yours to choose whether it can be saved.</Text>
     </View>
   );
@@ -379,17 +381,16 @@ export default function ChainDetailScreen() {
         contentContainerStyle={styles.content}
       />
       <View style={styles.footer}>
-        {mine && <PrimaryButton label="Add your moment" icon="camera" onPress={() => router.push({ pathname: '/(tabs)', params: { chain: id } })} />}
-        {canPass && !choosing && <PrimaryButton label="Pass the Thread" icon="arrow.right" onPress={() => setChoosing(true)} />}
+        {mine && <PrimaryButton label="Add your moment" icon="camera" busy={busy} onPress={() => void addMoment()} />}
+        {canPass && <PrimaryButton label="Pass the Thread" icon="arrow.right" onPress={() => router.push({ pathname: '/chains/[id]/pass', params: { id } })} />}
         {completed && (
           <PrimaryButton label="Start your own Thread" icon="plus" onPress={() => {
             track('thread_started_after_completion');
-            router.push('/chains/new');
+            router.push({ pathname: '/chains/new', params: { mode: 'self' } });
           }} />
         )}
         <View style={styles.quietRow}>
           {!completed && <QuietButton label="Invite people" disabled={busy} onPress={() => void inviteNew()} />}
-          {mine && !creator && <QuietButton label="Skip" onPress={decline} />}
           {creator && !completed && data.contribution_count >= 2 && <QuietButton label="Finish now" disabled={busy} onPress={finishEarly} />}
         </View>
       </View>
