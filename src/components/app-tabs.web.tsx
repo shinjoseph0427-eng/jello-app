@@ -25,7 +25,7 @@ export default function AppTabs() {
             <TabButton>Home</TabButton>
           </TabTrigger>
           <TabTrigger name="moments" href="/moments" asChild>
-            <TabButton>Moments</TabButton>
+            <TabButton>Thread</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>

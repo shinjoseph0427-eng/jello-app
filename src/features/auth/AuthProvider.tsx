@@ -1,8 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
-import { getMyProfile, type Friend } from '@/features/jello/api';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { clearPhotoAccessCache, getMyProfile, type Friend } from '@/features/jello/api';
 import { supabase } from '@/lib/supabase';
 import { refreshPushTokenIfGranted } from '@/features/notifications/push';
+import { clearPhotoOutbox, setPhotoOutboxUser } from '@/features/jello/photoOutbox';
+import { setClipOutboxUser } from '@/features/clips/outbox';
 
 type AuthValue = {
   session: Session | null;
@@ -21,23 +24,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [profile, setProfile] = useState<Friend | null>(null);
   const [profileLoading, setProfileLoading] = useState(Boolean(supabase));
 
-  const loadProfile = useCallback(async (activeSession: Session | null) => {
-    if (!activeSession) { setProfile(null); setProfileLoading(false); return; }
+  const queryClient = useQueryClient();
+  const activeUserId = useRef<string | null>(null);
+  const profileRequest = useRef(0);
+  const userId = session?.user.id ?? null;
+
+  const loadProfile = useCallback(async (ownerId: string | null) => {
+    if (!ownerId || ownerId !== activeUserId.current) return;
+    const request = ++profileRequest.current;
+    const isCurrent = () => request === profileRequest.current;
     setProfileLoading(true);
-    try { setProfile(await getMyProfile()); }
-    catch { setProfile(null); }
-    finally { setProfileLoading(false); }
+    try {
+      const next = await getMyProfile();
+      if (isCurrent()) setProfile(next);
+    } catch {
+      if (isCurrent()) setProfile(null);
+    } finally {
+      if (isCurrent()) setProfileLoading(false);
+    }
   }, []);
-  const refreshProfile = useCallback(async () => loadProfile(session), [loadProfile, session]);
+  const refreshProfile = useCallback(() => loadProfile(userId), [loadProfile, userId]);
 
   useEffect(() => {
     if (!supabase) return;
-    void supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); void loadProfile(data.session); });
-    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => { setSession(nextSession); setLoading(false); void loadProfile(nextSession); });
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const nextUserId = nextSession?.user.id ?? null;
+      if (activeUserId.current !== nextUserId) {
+        activeUserId.current = nextUserId;
+        profileRequest.current += 1;
+        queryClient.clear();
+        clearPhotoAccessCache();
+        setPhotoOutboxUser(nextUserId);
+        setClipOutboxUser(nextUserId);
+        setProfile(null);
+        setProfileLoading(Boolean(nextUserId));
+      }
+      setSession(nextSession);
+      setLoading(false);
+      if (!nextUserId) setProfileLoading(false);
+    });
     return () => data.subscription.unsubscribe();
-  }, [loadProfile]);
+  }, [queryClient]);
 
-  useEffect(() => { if (session) void refreshPushTokenIfGranted().catch(() => undefined); }, [session]);
+  useEffect(() => {
+    if (!userId) return;
+    void Promise.resolve().then(() => loadProfile(userId));
+    void refreshPushTokenIfGranted().catch(() => undefined);
+  }, [loadProfile, userId]);
 
   const value = useMemo<AuthValue>(() => ({
     session,
@@ -45,7 +78,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     profile,
     profileLoading,
     refreshProfile,
-    signOut: async () => { if (supabase) await supabase.auth.signOut(); },
+    signOut: async () => { if (supabase) await supabase.auth.signOut(); else await clearPhotoOutbox(); },
   }), [session, loading, profile, profileLoading, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

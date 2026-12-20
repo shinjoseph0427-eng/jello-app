@@ -1,33 +1,80 @@
 {
   "configVersion": 0,
   "apple": {
+    "version": "1.0.1",
     "copyright": "2026 Jello",
-    "categories": ["SOCIAL_NETWORKING", "PHOTO_AND_VIDEO"],
+    "categories": [
+      "SOCIAL_NETWORKING",
+      "PHOTO_AND_VIDEO"
+    ],
     "advisory": {
-      "alcoholTobaccoOrDrugUseOrReferences": "NONE", "contests": "NONE", "gamblingSimulated": "NONE", "horrorOrFearThemes": "NONE",
-      "matureOrSuggestiveThemes": "INFREQUENT_OR_MILD", "medicalOrTreatmentInformation": "NONE", "profanityOrCrudeHumor": "INFREQUENT_OR_MILD",
-      "sexualContentGraphicAndNudity": "NONE", "sexualContentOrNudity": "NONE", "violenceCartoonOrFantasy": "NONE", "violenceRealistic": "NONE",
-      "violenceRealisticProlongedGraphicOrSadistic": "NONE", "gambling": false, "unrestrictedWebAccess": false, "kidsAgeBand": null,
-      "ageRatingOverride": "NONE", "koreaAgeRatingOverride": "NONE"
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "INFREQUENT_OR_MILD",
+      "medicalOrTreatmentInformation": "NONE",
+      "messagingAndChat": true,
+      "profanityOrCrudeHumor": "INFREQUENT_OR_MILD",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "gambling": false,
+      "unrestrictedWebAccess": false,
+      "userGeneratedContent": true,
+      "kidsAgeBand": null,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE"
     },
     "info": {
       "en-US": {
-        "title": "Jello — Two Sides", "subtitle": "Two moments. One photo.",
-        "description": "Jello is a private photo ritual for close friends. Take one side of a photo and send it to a friend. When they reply with their side, one Two Sides moment is revealed.\n\n• Camera-first sharing\n• Private friend circles\n• Four split-photo layouts\n• Home Screen widget\n• Reactions, notifications, blocking, and reporting\n• Private by default — public sharing requires approval from both people\n\nJello is built for genuine moments, not follower counts.",
-        "keywords": ["friends", "photo", "camera", "widget", "social", "moments"],
-        "releaseNotes": "Welcome to Jello. Create private Two Sides moments with close friends, keep the latest one on your Home Screen, and control every public share together.",
-        "promoText": "Two people. Two moments. One photo.", "marketingUrl": "https://jello-two-sides.expo.app/",
-        "supportUrl": "https://jello-two-sides.expo.app/privacy", "privacyPolicyUrl": "https://jello-two-sides.expo.app/privacy", "privacyChoicesUrl": "https://jello-two-sides.expo.app/privacy"
+        "title": "Jello Thread",
+        "subtitle": "3-Second Video Relay",
+        "description": "Life in 3 seconds.\n\nJello Rewind is a private app for the little moments of your day. Record a 3-second clip, share it with close friends or a private group, and relive it together.\n\n3-SECOND CLIPS\nTap once to record. Jello stops at 3 seconds, so sharing never feels like a production. Keep the sound or mute it before you send.\n\nTOGETHER\nStart a moment with one friend or several. Everyone adds their own 3 seconds in their own spot, and you watch the moment fill in.\n\nSAME MOMENT\nDifferent places. Same moment. Ask friends to capture what they're doing in the next 5 minutes.\n\nPRIVATE GROUPS\nCreate groups for the people you see most, invite them with a private link, and reply to each other's clips with your own.\n\nREWIND\nYour group's clips become a short Daily and Weekly Rewind to watch together, and save or share if you want.\n\nPRIVATE BY DEFAULT\nThere are no public feeds, follower counts, or rankings. You choose who sees every clip.\n\nSAFE AND IN YOUR CONTROL\nBlock accounts, report content, leave groups, choose which notifications you get, and delete your account in the app.\n\nLive it. Share it. Rewind it.",
+        "keywords": [
+          "friends",
+          "video",
+          "clips",
+          "camera",
+          "social",
+          "thread",
+          "private",
+          "recap"
+        ],
+        "releaseNotes": "Jello is now Jello Rewind. Capture 3-second clips, start Together moments with several friends, try Same Moment, share in private groups, and watch your Daily and Weekly Rewind. Home Screen widgets have been retired.",
+        "promoText": "How far can 3 seconds go? Record. Pass. Reveal.",
+        "marketingUrl": "https://jellotwosides.com/",
+        "supportUrl": "https://jellotwosides.com/support",
+        "privacyPolicyUrl": "https://jellotwosides.com/privacy",
+        "privacyChoicesUrl": "https://jellotwosides.com/privacy"
       },
       "ko": {
-        "title": "Jello — Two Sides", "subtitle": "두 순간이 하나의 사진으로",
-        "description": "Jello는 가까운 친구와 만드는 프라이빗 사진 소셜 앱입니다. 내가 사진의 한쪽을 찍어 보내고, 친구가 자신의 순간으로 답하면 하나의 Two Sides 사진이 완성됩니다.\n\n• 카메라 중심의 빠른 전송\n• 가까운 친구만을 위한 관계\n• 네 가지 분할 사진 레이아웃\n• 홈 화면 위젯\n• 반응, 알림, 차단 및 신고\n• 기본은 비공개이며 두 사람 모두 동의해야 공개 가능\n\n팔로워 수보다 진짜 순간에 집중하세요.",
-        "keywords": ["친구", "사진", "카메라", "위젯", "소셜", "순간"],
-        "releaseNotes": "Jello의 첫 버전입니다. 가까운 친구와 Two Sides 순간을 만들고 홈 화면 위젯에서 확인하세요.",
-        "promoText": "두 사람. 두 순간. 하나의 사진.", "marketingUrl": "https://jello-two-sides.expo.app/",
-        "supportUrl": "https://jello-two-sides.expo.app/privacy", "privacyPolicyUrl": "https://jello-two-sides.expo.app/privacy", "privacyChoicesUrl": "https://jello-two-sides.expo.app/privacy"
+        "title": "Jello Thread",
+        "subtitle": "3초 영상 릴레이",
+        "description": "Life in 3 seconds.\n\nJello Rewind는 하루의 작은 순간을 가까운 사람들과 나누는 비공개 앱입니다. 3초 클립을 찍어 친한 친구나 비공개 그룹과 나누고, 함께 다시 떠올려 보세요.\n\n3초 클립\n한 번 탭하면 녹화가 시작되고 3초가 되면 자동으로 멈춰요. 보내기 전에 소리를 켜거나 끌 수 있어요.\n\nTogether\n친구 한 명 또는 여러 명과 순간을 시작하세요. 모두 자기 자리에 각자의 3초를 더하고, 순간이 채워지는 걸 함께 봐요.\n\nSame Moment\n다른 곳, 같은 순간. 친구들에게 5분 안에 지금 하고 있는 걸 담아 달라고 해 보세요.\n\n비공개 그룹\n자주 만나는 사람들과 그룹을 만들고 비공개 링크로 초대하세요. 서로의 클립에 클립으로 답장할 수 있어요.\n\nRewind\n그룹의 클립이 짧은 데일리·위클리 Rewind가 되어요. 함께 보고, 원하면 저장하거나 공유할 수 있어요.\n\n기본은 비공개\n공개 피드, 팔로워 수, 순위는 없어요. 모든 클립을 누가 볼지 내가 정해요.\n\n안전하고 내가 관리하는 공간\n앱에서 계정 차단, 콘텐츠 신고, 그룹 나가기, 알림 선택, 계정 삭제를 할 수 있습니다.\n\nLive it. Share it. Rewind it.",
+        "keywords": [
+          "친구",
+          "동영상",
+          "클립",
+          "카메라",
+          "소셜",
+          "순간",
+          "비공개",
+          "리와인드"
+        ],
+        "releaseNotes": "Jello가 Jello Rewind로 새로워졌어요. 3초 클립, 여러 친구와 함께하는 Together, Same Moment, 비공개 그룹, 데일리·위클리 Rewind를 만나보세요. 홈 화면 위젯은 더 이상 제공되지 않습니다.",
+        "promoText": "Life in 3 seconds. 작은 순간을 담고, 함께 다시 떠올려요.",
+        "marketingUrl": "https://jellotwosides.com/",
+        "supportUrl": "https://jellotwosides.com/support",
+        "privacyPolicyUrl": "https://jellotwosides.com/privacy",
+        "privacyChoicesUrl": "https://jellotwosides.com/privacy"
       }
     },
-    "release": { "automaticRelease": false, "phasedRelease": false }
+    "release": {
+      "automaticRelease": false,
+      "phasedRelease": false
+    }
   }
 }

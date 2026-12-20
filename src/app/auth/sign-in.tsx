@@ -1,44 +1,66 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { Screen } from '@/components/Screen';
+import { OnboardingBackground } from '@/components/OnboardingBackground';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/AuthProvider';
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '@/constants/legal';
 import { supabase } from '@/lib/supabase';
-import { colors, radius, space } from '@/theme/tokens';
+import { colors, paperActionText, radius, space } from '@/theme/tokens';
 
 WebBrowser.maybeCompleteAuthSession();
 
 const AUTH_CALLBACK_URL = 'jello://auth/callback';
 
-export default function WelcomeScreen() {
-  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+// Onboarding step 2: authentication (Apple / Google, unchanged providers).
+export default function SignInScreen() {
+  const { returnTo, mode } = useLocalSearchParams<{ returnTo?: string; mode?: string }>();
+  const returning = mode === 'returning';
   const destination = returnTo?.startsWith('/invite/') ? returnTo : '/(tabs)';
   const { session } = useAuth();
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   if (session) return <Redirect href={destination as never} />;
 
   const apple = async () => {
-    if (!supabase) return;
+    if (!supabase || busy) return;
     setBusy(true);
     try {
       const rawNonce = Crypto.randomUUID();
       const nonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
       const credential = await AppleAuthentication.signInAsync({
-        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
         nonce,
       });
       if (!credential.identityToken) throw new Error('Apple did not return an identity token.');
-      const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: rawNonce });
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'apple',
+        token: credential.identityToken,
+        nonce: rawNonce,
+      });
       if (error) throw error;
-      const fullName = [credential.fullName?.givenName, credential.fullName?.middleName, credential.fullName?.familyName].filter(Boolean).join(' ');
+      const fullName = [
+        credential.fullName?.givenName,
+        credential.fullName?.middleName,
+        credential.fullName?.familyName,
+      ]
+        .filter(Boolean)
+        .join(' ');
       if (fullName) {
-        await supabase.auth.updateUser({ data: { full_name: fullName, given_name: credential.fullName?.givenName, family_name: credential.fullName?.familyName } });
+        await supabase.auth.updateUser({
+          data: {
+            full_name: fullName,
+            given_name: credential.fullName?.givenName,
+            family_name: credential.fullName?.familyName,
+          },
+        });
       }
       router.replace(destination as never);
     } catch (error) {
@@ -51,13 +73,17 @@ export default function WelcomeScreen() {
   };
 
   const google = async () => {
-    if (!supabase) return;
+    if (!supabase || busy) return;
     setBusy(true);
     try {
       const redirectTo = AUTH_CALLBACK_URL;
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, skipBrowserRedirect: true, queryParams: { access_type: 'offline', prompt: 'consent' } },
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: { access_type: 'offline', prompt: 'consent' },
+        },
       });
       if (error) throw error;
       if (!data.url) throw new Error('Google did not return an authorization URL.');
@@ -65,6 +91,12 @@ export default function WelcomeScreen() {
       if (result.type === 'cancel' || result.type === 'dismiss') return;
       if (result.type !== 'success') throw new Error('Google sign in did not return to Jello.');
       const callback = new URL(result.url);
+      if (
+        callback.protocol !== 'jello:' ||
+        callback.hostname !== 'auth' ||
+        callback.pathname !== '/callback'
+      )
+        throw new Error('Google returned an invalid callback.');
       const query = new URLSearchParams(callback.search);
       const fragment = new URLSearchParams(callback.hash.replace(/^#/, ''));
       const authCode = query.get('code');
@@ -74,8 +106,12 @@ export default function WelcomeScreen() {
       } else {
         const accessToken = fragment.get('access_token');
         const refreshToken = fragment.get('refresh_token');
-        if (!accessToken || !refreshToken) throw new Error(fragment.get('error_description') ?? 'Google did not return a session.');
-        const { error: sessionError } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+        if (!accessToken || !refreshToken)
+          throw new Error(fragment.get('error_description') ?? 'Google did not return a session.');
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
         if (sessionError) throw sessionError;
       }
       router.replace(destination as never);
@@ -86,83 +122,111 @@ export default function WelcomeScreen() {
     }
   };
 
-  const sendCode = async () => {
-    if (!supabase || !email.trim()) return;
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
-    setBusy(false);
-    if (error) Alert.alert('Could not send code', error.message);
-    else setSent(true);
-  };
-
-  const verify = async () => {
-    if (!supabase || !code.trim()) return;
-    setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
-    setBusy(false);
-    if (error) Alert.alert('Code not accepted', error.message);
-    else router.replace(destination as never);
-  };
-
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
-      <View style={styles.art}>
-        <View style={styles.card}>
-          <View style={styles.sideA}><Text style={styles.you}>YOU</Text></View>
-          <View style={styles.sideB}><Text style={styles.them}>THEM</Text></View>
+    <Screen background={<OnboardingBackground />}>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/auth/welcome'))} style={styles.back}>
+          <Text style={styles.backText}>‹ Back</Text>
+        </Pressable>
+        <Image
+          source={require('../../../assets/images/jello-white-logo.png')}
+          style={styles.logo}
+          contentFit="contain"
+          accessibilityLabel="Jello"
+        />
+        <View style={styles.copy}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {returning ? 'Welcome back.' : 'Create your account.'}
+          </Text>
+          <Text style={styles.subtitle}>
+            {returning ? 'Sign in with the account you used before.' : 'Use Apple or Google. It takes a few seconds.'}
+          </Text>
         </View>
-        <Text style={styles.mark}>j.</Text>
-      </View>
-      <View style={styles.copy}>
-        <Text style={styles.title}>Two people. One moment.</Text>
-        <Text style={styles.subtitle}>Take one side. Send it to someone close. They finish the photo.</Text>
-      </View>
-      <View style={styles.actions}>
-        {Platform.OS === 'ios' ? (
-          <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-            cornerRadius={26}
-            style={styles.apple}
-            onPress={apple}
-          />
-        ) : null}
-        <Pressable disabled={busy} onPress={google} style={styles.googleButton}>
-          <Text style={styles.googleMark}>G</Text>
-          <Text style={styles.googleText}>Continue with Google</Text>
-        </Pressable>
-        <View style={styles.divider}><View style={styles.line} /><Text style={styles.or}>or</Text><View style={styles.line} /></View>
-        <TextInput value={email} onChangeText={setEmail} editable={!sent && !busy} autoCapitalize="none" keyboardType="email-address" placeholder="Email address" placeholderTextColor={colors.secondary} style={styles.input} />
-        {sent ? <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" placeholder="6-digit code" placeholderTextColor={colors.secondary} style={styles.input} /> : null}
-        <Pressable disabled={busy} onPress={sent ? verify : sendCode} style={styles.button}>
-          <Text style={styles.buttonText}>{busy ? 'Working…' : sent ? 'Verify code' : 'Continue with email'}</Text>
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+        <View style={styles.actions}>
+          {Platform.OS === 'ios' ? (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={31}
+              style={styles.apple}
+              onPress={apple}
+            />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={google}
+            style={styles.googleButton}
+          >
+            <Text style={styles.googleMark}>G</Text>
+            <Text style={styles.googleText}>Continue with Google</Text>
+          </Pressable>
+        </View>
+        <View style={styles.legal}>
+          <Link href={PRIVACY_POLICY_URL} style={styles.authMode}>
+            Privacy policy
+          </Link>
+          <Link href={TERMS_OF_SERVICE_URL} style={styles.authMode}>
+            Terms of service
+          </Link>
+        </View>
+      </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas, paddingHorizontal: space.lg, paddingBottom: space.xl },
-  art: { flex: 1.1, alignItems: 'center', justifyContent: 'center' },
-  card: { width: 220, height: 270, borderRadius: radius.lg, overflow: 'hidden', flexDirection: 'row', transform: [{ rotate: '-4deg' }], borderWidth: 1, borderColor: colors.hairline },
-  sideA: { flex: 1, backgroundColor: colors.apricot, alignItems: 'center', justifyContent: 'center' },
-  sideB: { flex: 1, backgroundColor: colors.lavender, alignItems: 'center', justifyContent: 'center' },
-  you: { color: '#2A1908', fontWeight: '900', letterSpacing: 1 },
-  them: { color: '#251B46', fontWeight: '900', letterSpacing: 1 },
-  mark: { position: 'absolute', color: colors.text, fontSize: 48, fontWeight: '900', letterSpacing: -5 },
-  copy: { alignItems: 'center', gap: 10 },
-  title: { color: colors.text, fontSize: 31, fontWeight: '800', letterSpacing: -0.8, textAlign: 'center' },
-  subtitle: { color: colors.secondary, fontSize: 16, lineHeight: 23, textAlign: 'center', maxWidth: 340 },
-  actions: { paddingTop: space.lg, gap: 12 },
-  apple: { height: 52, width: '100%' },
-  googleButton: { height: 52, borderRadius: radius.pill, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 12 },
-  googleMark: { color: '#4285F4', fontSize: 20, fontWeight: '900' },
-  googleText: { color: '#1F1F1F', fontSize: 17, fontWeight: '700' },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  line: { flex: 1, height: 1, backgroundColor: colors.hairline },
-  or: { color: colors.secondary, fontSize: 13 },
-  input: { height: 52, borderRadius: radius.md, backgroundColor: colors.surface, color: colors.text, fontSize: 17, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.hairline },
-  button: { height: 52, borderRadius: radius.pill, backgroundColor: colors.apricot, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: '#211506', fontSize: 17, fontWeight: '800' },
+  screen: {
+    flex: 1,
+    paddingHorizontal: space.lg,
+    paddingBottom: space.xl,
+  },
+  scrollContent: { flexGrow: 1, paddingTop: 16, width: '100%', maxWidth: 440, alignSelf: 'center' },
+  logo: {
+    width: '86%',
+    maxWidth: 320,
+    aspectRatio: 3,
+    alignSelf: 'center',
+    marginTop: 28,
+    marginBottom: 24,
+  },
+  copy: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 40,
+  },
+  title: {
+    ...paperActionText,
+    color: colors.text,
+    fontSize: 44,
+    lineHeight: 46,
+    letterSpacing: -2.2,
+  },
+  subtitle: { color: colors.text, fontSize: 16, lineHeight: 23, maxWidth: 310 },
+  actions: { paddingTop: space.lg, paddingBottom: 8, gap: 12 },
+  apple: { height: 62, width: '100%' },
+  googleButton: {
+    height: 62,
+    borderRadius: radius.pill,
+    backgroundColor: colors.raised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 12,
+  },
+  googleMark: { color: '#FFFFFF', fontSize: 20, fontWeight: '900' },
+  googleText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
+  authMode: {
+    color: colors.text,
+    textAlign: 'center',
+    minHeight: 44,
+    paddingVertical: 12,
+    textDecorationLine: 'underline',
+  },
+  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  backText: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  legal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16 },
 });

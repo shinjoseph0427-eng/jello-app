@@ -5,12 +5,13 @@
       {
         "appIDs": ["V3GLK46D7Z.app.jello.twosides"],
         "components": [
-          { "/": "/invite", "comment": "One-tap friend invitations" }
+          { "/": "/invite", "comment": "One-tap friend invitations" },
+          { "/": "/review-access", "comment": "App Review demo sign-in" }
         ]
       },
       {
         "appID": "V3GLK46D7Z.app.jello.twosides",
-        "paths": ["/invite"]
+        "paths": ["/invite", "/review-access"]
       }
     ]
   },

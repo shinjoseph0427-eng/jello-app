@@ -1,0 +1,23 @@
+export const AppTheme = {
+  ambient: '#FAF9F6',
+  materialFallback: '#FFFFFFE8',
+  cardRadius: 24,
+  controlRadius: 999,
+  navigationTint: '#171717',
+  surface: '#FFFFFF',
+  elevated: '#EEECE7',
+  foreground: '#171717',
+  secondary: '#6F6C67',
+  separator: '#DDD9D2',
+  accent: '#171717',
+  touchTarget: 44,
+  avatarSize: { compact: 36, header: 44 },
+  pressedOpacity: 0.72,
+  typography: {
+    pageTitle: { fontSize: 24, lineHeight: 30, fontWeight: '700' },
+    navigationTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+    sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+    body: { fontSize: 16, lineHeight: 23 },
+    caption: { fontSize: 13, lineHeight: 18 },
+  },
+} as const;
