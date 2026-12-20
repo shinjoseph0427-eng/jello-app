@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -94,6 +96,7 @@ export default function NotificationOnboardingScreen() {
         </View>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void turnOn()}
           style={({ pressed }) => [styles.primary, (pressed || busy) && styles.pressed]}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
           {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Turn on notifications</Text>}
         </Pressable>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void notNow()} hitSlop={8} style={styles.secondary}>
@@ -111,7 +114,7 @@ const styles = StyleSheet.create({
   fallbackIcon: { width: 44, height: 44 },
   title: { color: '#171717', fontSize: 30, fontWeight: '700', letterSpacing: -0.8, textAlign: 'center' },
   copy: { color: '#6F6C67', fontSize: 16, lineHeight: 22, textAlign: 'center', maxWidth: 320 },
-  primary: { minHeight: 56, borderRadius: 28, backgroundColor: '#171717', alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   secondary: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -142,6 +144,7 @@ export function GroupMoments({ group, userId }: { group: FriendGroup; userId: st
       {group.member_count < 2 && isToday && (
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/groups/[id]', params: { id: group.id } })}
           style={styles.invite}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
           <SymbolView name="person.badge.plus" tintColor="#FFFFFF" size={17} />
           <Text style={styles.inviteText}>Invite people to {group.name}</Text>
         </Pressable>
@@ -267,7 +270,7 @@ const styles = StyleSheet.create({
   retry: { minHeight: 44, justifyContent: 'center' },
   viewerButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF1F', alignItems: 'center', justifyContent: 'center' },
   note: { color: colors.secondary, fontSize: 15, textAlign: 'center', marginTop: 24 },
-  invite: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  invite: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 8 },
   inviteText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
   section: { color: colors.text, fontSize: 17, fontWeight: '700' },
   days: { gap: 8 },

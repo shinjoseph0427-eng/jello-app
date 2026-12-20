@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -27,6 +29,7 @@ export default function WelcomeScreen() {
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" onPress={() => signIn('new')}
             style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
+            <GlassCapsule interactive tintColor={INK_GLASS} />
             <Text style={styles.primaryText}>Get started</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => signIn('returning')} style={styles.secondary}>
@@ -47,7 +50,7 @@ const styles = StyleSheet.create({
   subtitle: { color: colors.secondary, fontSize: 16, lineHeight: 23, maxWidth: 310 },
   tagline: { color: colors.secondary, fontSize: 14, fontWeight: '600', marginTop: 2 },
   actions: { paddingTop: space.lg, paddingBottom: 8, gap: 8 },
-  primary: { height: 62, borderRadius: radius.pill, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  primary: { height: 62, borderRadius: radius.pill, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   secondary: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: colors.text, fontSize: 16, fontWeight: '700' },

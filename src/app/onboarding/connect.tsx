@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -161,6 +163,7 @@ export default function ConnectScreen() {
       </ScrollView>
       <View style={styles.footer}>
         <Pressable accessibilityRole="button" onPress={() => void next()} style={styles.primary}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
           <Text style={styles.primaryText}>Continue</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => void next()} style={styles.skip}>
@@ -194,7 +197,7 @@ const styles = StyleSheet.create({
   option: { minHeight: 52, borderRadius: 16, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' },
   optionText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   footer: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: 4 },
-  primary: { minHeight: 58, borderRadius: radius.pill, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 58, borderRadius: radius.pill, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import * as Contacts from 'expo-contacts/legacy';
 import * as Haptics from 'expo-haptics';
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -181,6 +183,7 @@ export default function InviteOnboardingScreen() {
               Allow Contacts to pick friends here, or send your invite link in any app.
             </Text>
             <Pressable accessibilityRole="button" onPress={() => void shareLink()} style={styles.secondaryButton}>
+              <GlassCapsule interactive tintColor={INK_GLASS} />
               <Text style={styles.secondaryText}>Share invite link</Text>
             </Pressable>
             <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()} hitSlop={8}>
@@ -294,7 +297,7 @@ const styles = StyleSheet.create({
   empty: { color: '#6F6C67', textAlign: 'center', marginTop: 24 },
   denied: { paddingHorizontal: 28, paddingTop: 28, alignItems: 'center', gap: 16 },
   deniedText: { color: '#6F6C67', fontSize: 15, lineHeight: 21, textAlign: 'center' },
-  secondaryButton: { height: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
+  secondaryButton: { height: 48, paddingHorizontal: 22, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   settingsLink: { color: '#6F6C67', fontSize: 15, fontWeight: '600' },
   continue: { position: 'absolute', left: 20, right: 20, bottom: 34, height: 58, borderRadius: 29, backgroundColor: '#EEECE7', alignItems: 'center', justifyContent: 'center' },

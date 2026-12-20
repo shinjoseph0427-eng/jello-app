@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -186,6 +188,7 @@ export default function TogetherScreen() {
         {canAdd && (
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" onPress={capture} style={styles.primary}>
+              <GlassCapsule interactive tintColor={INK_GLASS} />
               <SymbolView name="video.fill" tintColor="#FFFFFF" size={16} />
               <Text style={styles.primaryText}>Add your 3 seconds</Text>
             </Pressable>
@@ -278,7 +281,7 @@ const styles = StyleSheet.create({
   caption: { position: 'absolute', left: 8, bottom: 8, right: 8 },
   captionText: { alignSelf: 'flex-start', color: '#FFFFFF', fontSize: 12, fontWeight: '700', backgroundColor: '#00000080', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3, overflow: 'hidden' },
   actions: { alignItems: 'center', gap: 8 },
-  primary: { minHeight: 50, borderRadius: 25, paddingHorizontal: 22, backgroundColor: colors.text, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  primary: { minHeight: 50, borderRadius: 25, paddingHorizontal: 22, overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 8 },
   primaryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
   secondary: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
   secondaryText: { color: colors.secondary, fontSize: 15, fontWeight: '600' },

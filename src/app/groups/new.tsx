@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { track } from '@/lib/analytics';
@@ -62,6 +64,7 @@ export default function NewGroupScreen() {
         </ScrollView>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !trimmed || busy }} disabled={!trimmed || busy}
           onPress={() => void create()} style={[styles.create, (!trimmed || busy) && styles.disabled]}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
           {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.createText}>Create group</Text>}
         </Pressable>
       </KeyboardAvoidingView>
@@ -78,7 +81,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 54, borderRadius: 16, backgroundColor: colors.raised, color: colors.text, fontSize: 18, fontWeight: '700', paddingHorizontal: 16 },
   hint: { color: colors.secondary, fontSize: 13, lineHeight: 18 },
   section: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 10 },
-  create: { minHeight: 56, margin: space.md, borderRadius: 28, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  create: { minHeight: 56, margin: space.md, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   createText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   disabled: { opacity: 0.45 },
 });

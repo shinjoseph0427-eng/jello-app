@@ -6,16 +6,18 @@ import { AppTheme } from '@/theme/AppTheme';
 const liquidGlass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
 
 // clear: the most transparent glass (no frost), for controls that sit over photos or video.
-export function GlassCapsule({ tintColor, interactive = false, clear = false }: { tintColor?: string; interactive?: boolean; clear?: boolean }) {
+// radius: corner radius for non-capsule shapes such as cards (default: fully rounded).
+export function GlassCapsule({ tintColor, interactive = false, clear = false, radius }: { tintColor?: string; interactive?: boolean; clear?: boolean; radius?: number }) {
+  const shape = radius === undefined ? undefined : { borderRadius: radius };
   if (liquidGlass)
     return (
-      <View pointerEvents="none" accessibilityElementsHidden style={styles.layer}>
-        <GlassView glassEffectStyle={clear ? 'clear' : 'regular'} tintColor={tintColor} isInteractive={interactive} style={styles.fill} />
+      <View pointerEvents="none" accessibilityElementsHidden style={[styles.layer, shape]}>
+        <GlassView glassEffectStyle={clear ? 'clear' : 'regular'} tintColor={tintColor} isInteractive={interactive} style={[styles.fill, shape]} />
       </View>
     );
   return (
-    <View pointerEvents="none" accessibilityElementsHidden style={styles.layer}>
-      <View style={[styles.fill, styles.frost, clear && styles.clear, tintColor ? { backgroundColor: tintColor, borderColor: '#FFFFFF26' } : undefined]} />
+    <View pointerEvents="none" accessibilityElementsHidden style={[styles.layer, shape]}>
+      <View style={[styles.fill, shape, styles.frost, clear && styles.clear, tintColor ? { backgroundColor: tintColor, borderColor: '#FFFFFF26' } : undefined]} />
     </View>
   );
 }

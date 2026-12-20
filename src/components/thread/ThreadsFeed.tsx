@@ -7,6 +7,9 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '@/components/AmbientBackground';
 import { ClipPlayer } from '@/components/ClipPlayer';
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { LightMesh } from '@/components/LightMesh';
+import { INK_GLASS } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { listMyChains, type ChainSummary } from '@/features/chains/api';
 import { useAutoplayAllowed } from '@/features/playback/autoplay';
@@ -20,8 +23,13 @@ function order(chains: ChainSummary[], me: string | undefined) {
   return [...chains].sort((a, b) => rank(a) - rank(b) || Date.parse(b.updated_at) - Date.parse(a.updated_at));
 }
 
-function Badge({ label, solid }: { label: string; solid?: boolean }) {
-  return <View style={[styles.badge, solid && styles.badgeSolid]}><Text style={[styles.badgeText, solid && styles.badgeTextSolid]}>{label}</Text></View>;
+function Badge({ label, solid, light }: { label: string; solid?: boolean; light?: boolean }) {
+  // light: over the mesh card, where white text would vanish.
+  return (
+    <View style={[styles.badge, light && styles.badgeLight, solid && (light ? styles.badgeInk : styles.badgeSolid)]}>
+      <Text style={[styles.badgeText, light && styles.ink, solid && (light ? styles.badgeTextOnInk : styles.badgeTextSolid)]}>{label}</Text>
+    </View>
+  );
 }
 
 function ThreadCard({ chain, me, playing, width }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number }) {
@@ -34,29 +42,30 @@ function ThreadCard({ chain, me, playing, width }: { chain: ChainSummary; me: st
       accessibilityLabel={`${chain.title}. ${label.toLowerCase()}. ${chain.contribution_count} of ${chain.target_count} moments.`}
       onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })}
       style={({ pressed }) => [styles.card, { width, height: width * 1.25 }, pressed && styles.pressed]}>
+      {!chain.cover_url && <><LightMesh /><GlassCapsule clear radius={28} /></>}
       {chain.cover_video_url && playing
         ? <ClipPlayer uri={chain.cover_video_url} poster={chain.cover_url} muted contentFit="cover" style={StyleSheet.absoluteFill} />
         : chain.cover_url ? <Image source={chain.cover_url} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
-      <View style={styles.shade} />
+      {chain.cover_url && <View style={styles.shade} />}
       <View style={styles.top}>
-        <Badge solid={yourTurn} label={label} />
+        <Badge solid={yourTurn} light={!chain.cover_url} label={label} />
         {chain.cover_mode === 'loop' && <View style={styles.loop}><SymbolView name="infinity" tintColor="#FFFFFF" size={13} weight="semibold" /></View>}
       </View>
       {!chain.cover_url && (
         <View style={styles.center}>
-          <Text style={styles.bigCount}>{chain.contribution_count}</Text>
-          <Text style={styles.bigCaption}>{yourTurn ? 'Add the first moment' : 'Waiting for the first moment'}</Text>
+          <Text style={[styles.bigCount, styles.ink]}>{chain.contribution_count}</Text>
+          <Text style={[styles.bigCaption, styles.inkMuted]}>{yourTurn ? 'Add the first moment' : 'Waiting for the first moment'}</Text>
         </View>
       )}
       <View style={styles.bottom}>
-        <Text style={styles.date}>{date}</Text>
-        <Text numberOfLines={2} style={styles.title}>{chain.title}</Text>
+        <Text style={[styles.date, !chain.cover_url && styles.inkMuted]}>{date}</Text>
+        <Text numberOfLines={2} style={[styles.title, !chain.cover_url && styles.ink]}>{chain.title}</Text>
         <View style={styles.progress}>
           {Array.from({ length: chain.target_count }, (_, index) => (
-            <View key={index} style={[styles.tick, index < chain.contribution_count && styles.tickOn]} />
+            <View key={index} style={[styles.tick, !chain.cover_url && styles.tickInk, index < chain.contribution_count && (chain.cover_url ? styles.tickOn : styles.tickInkOn)]} />
           ))}
         </View>
-        <Text style={styles.meta}>{chain.contribution_count} of {chain.target_count} moments</Text>
+        <Text style={[styles.meta, !chain.cover_url && styles.inkMuted]}>{chain.contribution_count} of {chain.target_count} moments</Text>
       </View>
     </Pressable>
   );
@@ -90,6 +99,7 @@ export function ThreadsFeed() {
         <Text accessibilityRole="header" style={styles.heading}>threads</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Start a Thread" hitSlop={8}
           onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+          <GlassCapsule interactive tintColor={INK_GLASS} />
           <SymbolView name="plus" tintColor="#FFFFFF" size={18} weight="semibold" />
         </Pressable>
       </View>
@@ -108,6 +118,7 @@ export function ThreadsFeed() {
             <Text style={styles.emptyCopy}>{query.isError ? 'Pull down to try again.' : 'Capture three seconds, pass it on, and watch your album grow.'}</Text>
             {!query.isError && (
               <Pressable accessibilityRole="button" onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
+                <GlassCapsule interactive tintColor={INK_GLASS} />
                 <Text style={styles.emptyButtonText}>Start a thread</Text>
               </Pressable>
             )}
@@ -122,10 +133,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
   header: { paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heading: { color: colors.text, fontSize: 34, fontWeight: '800', letterSpacing: -1.4 },
-  add: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  add: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 16, paddingTop: 4, alignItems: 'center' },
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
-  card: { borderRadius: 28, overflow: 'hidden', backgroundColor: '#141414', borderCurve: 'continuous' },
+  card: { borderRadius: 28, overflow: 'hidden', backgroundColor: colors.raised, borderCurve: 'continuous' },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
   shade: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%)' },
   top: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
@@ -136,6 +147,13 @@ const styles = StyleSheet.create({
   tick: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },
   tickOn: { backgroundColor: '#FFFFFF' },
   badge: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFFFFF2E' },
+  badgeLight: { backgroundColor: '#17171714' },
+  badgeInk: { backgroundColor: colors.text },
+  badgeTextOnInk: { color: '#FFFFFF' },
+  ink: { color: colors.text },
+  inkMuted: { color: colors.secondary },
+  tickInk: { backgroundColor: '#17171726' },
+  tickInkOn: { backgroundColor: colors.text },
   badgeSolid: { backgroundColor: '#FFFFFF' },
   badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   badgeTextSolid: { color: '#000000' },
@@ -147,6 +165,6 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingHorizontal: 28, gap: 10 },
   emptyTitle: { color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -1 },
   emptyCopy: { color: colors.secondary, fontSize: 16, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
-  emptyButton: { marginTop: 14, height: 50, paddingHorizontal: 26, borderRadius: 25, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  emptyButton: { marginTop: 14, height: 50, paddingHorizontal: 26, borderRadius: 25, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   emptyButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

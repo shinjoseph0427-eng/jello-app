@@ -1,3 +1,5 @@
+import { GlassCapsule } from '@/components/GlassCapsule';
+import { INK_GLASS } from '@/components/thread/ui';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useMicrophonePermissions, type CameraType } from 'expo-camera';
 import { File as FsFile } from 'expo-file-system';
@@ -655,6 +657,7 @@ export default function CameraScreen() {
                 <Image source={require('../../../assets/images/no-moments/no-friends.png')} style={styles.noFriendsArt} contentFit="contain" />
               </Pressable>
               {guide.step === 4 ? <Pressable accessibilityRole="button" onPress={inviteFromGuide} style={styles.guideInvite}>
+                <GlassCapsule interactive tintColor={INK_GLASS} />
                 <Text style={styles.guideInviteText}>invite a friend</Text>
               </Pressable> : <Pressable accessibilityRole="button" hitSlop={10} onPress={openFriendDiscovery} style={styles.openFriendsButton}>
                 <Text style={styles.openFriends}>Open Friends</Text>
@@ -692,7 +695,7 @@ const styles = StyleSheet.create({
   sheetSection: { color: colors.secondary, fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 6 },
   guideLine: { color: colors.text, fontSize: 15, fontWeight: '600', marginBottom: 2 },
   guideSkip: { color: colors.secondary, fontSize: 15, fontWeight: '600' },
-  guideInvite: { minHeight: 48, borderRadius: 24, backgroundColor: colors.text, paddingHorizontal: 22, justifyContent: 'center' },
+  guideInvite: { minHeight: 48, borderRadius: 24, overflow: 'hidden', paddingHorizontal: 22, justifyContent: 'center' },
   guideInviteText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   testingNote: { color: colors.secondary, fontSize: 13, lineHeight: 18, marginTop: 4 },
   zoomLabel: { position: 'absolute', alignSelf: 'center', bottom: 150, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: '#19191DCC' },
