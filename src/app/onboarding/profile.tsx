@@ -16,7 +16,6 @@ import {
   View,
 } from 'react-native';
 import { Screen } from '@/components/Screen';
-import { OnboardingBackground } from '@/components/OnboardingBackground';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getAvatarUrl, setProfileIdentity, uploadAvatar } from '@/features/jello/api';
 import { colors, radius, space, paperActionText, paperActionSurface } from '@/theme/tokens';
@@ -77,7 +76,7 @@ export default function ProfileOnboardingScreen() {
     }
   };
   return (
-    <Screen background={editing ? undefined : <OnboardingBackground />}>
+    <Screen>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.screen}

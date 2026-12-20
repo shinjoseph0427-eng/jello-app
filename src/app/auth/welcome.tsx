@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { OnboardingBackground } from '@/components/OnboardingBackground';
 import { Screen } from '@/components/Screen';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { colors, paperActionText, radius, space } from '@/theme/tokens';
@@ -10,15 +9,15 @@ import { colors, paperActionText, radius, space } from '@/theme/tokens';
 export default function WelcomeScreen() {
   const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
   const { session } = useAuth();
-  const destination = returnTo?.startsWith('/invite/') ? returnTo : '/(tabs)';
+  const destination = returnTo?.startsWith('/invite/') || returnTo?.startsWith('/i/') ? returnTo : '/(tabs)';
   if (session) return <Redirect href={destination as never} />;
   const signIn = (mode: 'new' | 'returning') =>
     router.push({ pathname: '/auth/sign-in', params: { mode, ...(returnTo ? { returnTo } : {}) } });
 
   return (
-    <Screen background={<OnboardingBackground />}>
+    <Screen>
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Image source={require('../../../assets/images/jello-white-logo.png')} style={styles.logo}
+        <Image source={require('../../../assets/images/jello-white-logo.png')} tintColor={colors.text} style={styles.logo}
           contentFit="contain" accessibilityLabel="jello" />
         <View style={styles.copy}>
           <Text accessibilityRole="header" style={styles.title}>Life in{'\n'}3 seconds.</Text>
@@ -45,11 +44,11 @@ const styles = StyleSheet.create({
   logo: { width: '86%', maxWidth: 320, aspectRatio: 3, alignSelf: 'center', marginTop: 76, marginBottom: 24 },
   copy: { flexGrow: 1, justifyContent: 'center', alignItems: 'flex-start', gap: 12, paddingVertical: 40 },
   title: { ...paperActionText, color: colors.text, fontSize: 44, lineHeight: 46, letterSpacing: -2.2 },
-  subtitle: { color: colors.text, fontSize: 16, lineHeight: 23, maxWidth: 310 },
+  subtitle: { color: colors.secondary, fontSize: 16, lineHeight: 23, maxWidth: 310 },
   tagline: { color: colors.secondary, fontSize: 14, fontWeight: '600', marginTop: 2 },
   actions: { paddingTop: space.lg, paddingBottom: 8, gap: 8 },
-  primary: { height: 62, borderRadius: radius.pill, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#000000', fontSize: 17, fontWeight: '800' },
+  primary: { height: 62, borderRadius: radius.pill, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   secondary: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   pressed: { opacity: 0.8 },

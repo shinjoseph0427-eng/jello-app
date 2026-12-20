@@ -15,7 +15,7 @@ export default function FriendDiscovery() {
       sheetAllowedDetents: [0.94, 1],
       sheetGrabberVisible: true,
       sheetCornerRadius: 32,
-      contentStyle: { backgroundColor: '#1D1D22' },
+      contentStyle: { backgroundColor: '#FAF9F6' },
     }} />
     <FriendsScreen discovery />
   </>;

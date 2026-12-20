@@ -8,7 +8,9 @@ public final class JelloMeshModule: Module {
     Function("isAvailable") { true }
     Function("supportsMaterial") { true }
     Function("supportsFriendMesh") { true }
+    Function("supportsLightMesh") { true }
     View(JelloMeshView.self) {}
+    View(JelloLightMeshView.self) {}
     View(JelloMaterialView.self) {}
     View(JelloFriendMeshView.self) {
       Prop("hue") { (view: JelloFriendMeshView, hue: Double) in
@@ -22,6 +24,14 @@ final class JelloMeshView: ExpoView {
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     installBackdrop(JelloGradient(), in: self)
+  }
+}
+
+/// The app-wide background: a soft, nearly white SwiftUI mesh gradient.
+final class JelloLightMeshView: ExpoView {
+  required init(appContext: AppContext? = nil) {
+    super.init(appContext: appContext)
+    installBackdrop(JelloLightGradient(), in: self)
   }
 }
 
@@ -117,6 +127,44 @@ private struct JelloGradient: View {
         )
       } else {
         LinearGradient(colors: [Self.charcoal, Self.ink, Self.espresso], startPoint: .top, endPoint: .bottomLeading)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .ignoresSafeArea()
+    .accessibilityHidden(true)
+  }
+}
+
+private struct JelloLightGradient: View {
+  private static func tone(_ red: Double, _ green: Double, _ blue: Double) -> Color {
+    Color(.sRGB, red: red / 255, green: green / 255, blue: blue / 255)
+  }
+  private static let paper = tone(250, 249, 246)
+  private static let pearl = tone(255, 255, 255)
+  private static let stone = tone(238, 235, 229)
+  private static let sand = tone(244, 238, 229)
+  private static let mist = tone(234, 237, 240)
+  private static let blush = tone(246, 237, 233)
+
+  var body: some View {
+    Group {
+      if #available(iOS 18.0, *) {
+        MeshGradient(
+          width: 3, height: 3,
+          points: [
+            [0, 0], [0.55, 0], [1, 0],
+            [0, 0.42], [0.46, 0.52], [1, 0.36],
+            [0, 1], [0.62, 1], [1, 1]
+          ],
+          colors: [
+            Self.pearl, Self.mist, Self.paper,
+            Self.sand, Self.pearl, Self.blush,
+            Self.stone, Self.paper, Self.sand
+          ],
+          background: Self.paper, smoothsColors: true
+        )
+      } else {
+        LinearGradient(colors: [Self.pearl, Self.paper, Self.sand], startPoint: .top, endPoint: .bottomTrailing)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)

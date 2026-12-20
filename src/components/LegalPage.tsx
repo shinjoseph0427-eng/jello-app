@@ -1,5 +1,7 @@
 import { Link } from 'expo-router';
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { colors } from '@/theme/tokens';
+import { AmbientBackground } from './AmbientBackground';
 
 const supportEmail = 'jelloapp.support@gmail.com';
 
@@ -15,7 +17,9 @@ export function LegalPage({
   sections: Section[];
 }) {
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.shell}>
+    <View style={styles.page}>
+    <AmbientBackground />
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.shell}>
       <View style={styles.nav}>
         <Link href="/" accessibilityLabel="Jello home" style={styles.brand}>
           JELLO
@@ -70,11 +74,13 @@ export function LegalPage({
         )}
       </View>
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#000000' },
+  page: { flex: 1, backgroundColor: colors.canvas },
+  scroll: { flex: 1 },
   shell: {
     width: '100%',
     maxWidth: 920,
@@ -88,40 +94,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#2B2533',
+    borderBottomColor: colors.hairline,
   },
   brand: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 24,
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: -1.5,
     textDecorationLine: 'none',
   },
   links: { flexDirection: 'row', gap: 22 },
-  navLink: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', textDecorationLine: 'none' },
-  hero: { paddingTop: 74, paddingBottom: 54, borderBottomWidth: 1, borderBottomColor: '#2B2533' },
+  navLink: { color: colors.text, fontSize: 14, fontWeight: '700', textDecorationLine: 'none' },
+  hero: { paddingTop: 74, paddingBottom: 54, borderBottomWidth: 1, borderBottomColor: colors.hairline },
   title: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 48,
     lineHeight: 54,
     letterSpacing: -2.2,
-    fontWeight: '900',
+    fontWeight: '800',
     maxWidth: 700,
   },
-  summary: { color: '#FFFFFF', fontSize: 19, lineHeight: 29, maxWidth: 660, marginTop: 18 },
-  updated: { color: '#FFFFFF', fontSize: 13, marginTop: 24 },
+  summary: { color: colors.secondary, fontSize: 19, lineHeight: 29, maxWidth: 660, marginTop: 18 },
+  updated: { color: colors.secondary, fontSize: 13, marginTop: 24 },
   document: { paddingTop: 30 },
-  section: { paddingVertical: 27, borderBottomWidth: 1, borderBottomColor: '#2B2533' },
+  section: { paddingVertical: 27, borderBottomWidth: 1, borderBottomColor: colors.hairline },
   sectionTitle: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 23,
     lineHeight: 29,
     fontWeight: '800',
     letterSpacing: -0.5,
     marginBottom: 12,
   },
-  body: { color: '#FFFFFF', fontSize: 16, lineHeight: 26, maxWidth: 730, marginBottom: 10 },
+  body: { color: colors.text, fontSize: 16, lineHeight: 26, maxWidth: 730, marginBottom: 10 },
   footer: { paddingTop: 34, gap: 6 },
-  footerText: { color: '#FFFFFF', fontSize: 13 },
-  emailLink: { color: '#FFFFFF', fontSize: 14, textDecorationLine: 'underline' },
+  footerText: { color: colors.secondary, fontSize: 13 },
+  emailLink: { color: colors.text, fontSize: 14, textDecorationLine: 'underline' },
 });

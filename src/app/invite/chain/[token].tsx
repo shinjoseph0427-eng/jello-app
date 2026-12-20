@@ -34,7 +34,7 @@ export default function ChainInviteScreen() {
   if (loading || invite === undefined)
     return (
       <View style={styles.center}>
-        <ActivityIndicator color="#FFF" />
+        <ActivityIndicator color="#171717" />
       </View>
     );
   if (!invite)
@@ -84,25 +84,25 @@ export default function ChainInviteScreen() {
   );
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#000' },
+  screen: { flex: 1, backgroundColor: '#FAF9F6' },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
   },
-  mark: { color: '#FFF', fontSize: 14, fontWeight: '900', letterSpacing: 1.2 },
+  mark: { color: '#6F6C67', fontSize: 13, fontWeight: '700', letterSpacing: 1.2 },
   title: {
-    color: '#FFF',
+    color: '#171717',
     fontSize: 38,
     lineHeight: 42,
-    fontWeight: '900',
+    fontWeight: '800',
     letterSpacing: -1,
     textAlign: 'center',
     marginTop: 18,
   },
   copy: {
-    color: '#D2D2D7',
+    color: '#6F6C67',
     fontSize: 17,
     lineHeight: 25,
     textAlign: 'center',
@@ -112,15 +112,15 @@ const styles = StyleSheet.create({
   button: {
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#FFF',
+    backgroundColor: '#171717',
     paddingHorizontal: 28,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 30,
   },
-  buttonText: { color: '#000', fontSize: 17, fontWeight: '900' },
+  buttonText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
   private: {
-    color: '#77777F',
+    color: '#8A8780',
     fontSize: 12,
     lineHeight: 18,
     textAlign: 'center',
