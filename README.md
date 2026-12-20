@@ -1,6 +1,8 @@
-# Jello — Two Sides
+# Jello Thread
 
-Two people. Two moments. One photo.
+Live it. Share it. Rewind it.
+
+How far can 3 seconds go? Record. Pass. Reveal.
 
 An iOS-first private photo app built with Expo 57, React Native 0.86, TypeScript, and Supabase.
 

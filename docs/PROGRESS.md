@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-11-17 update
+
+- Moved Alerts out of the native tab bar and into a badged Friends inbox.
+- Added direct friend-request actions to the inbox.
+- Added multi-recipient capture sending as separate private 1:1 moments with deduplicated recipient jobs.
+- Reworked camera and reply controls around photos and icon-only send/retake actions.
+- Added native Liquid Glass controls with a non-glass fallback.
+- Added stable image cache keys, memory/disk caching, bounded prefetch, and signed URL reuse.
+- Added durable document-directory photo staging for restart recovery.
+- Deployed concise push copy and revised notification routes in migration `20261117001600`.
+
 Baseline: 2026-11-02 · `master` · started from `b6f9b15`
 
 ## Remotely verified

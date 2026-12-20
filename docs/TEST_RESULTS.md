@@ -1,5 +1,17 @@
 # Test results
 
+## 2026-11-17
+
+| Scope | Result | Notes |
+|---|---|---|
+| TypeScript | PASS | `tsc --noEmit` |
+| Expo ESLint | PASS | One array-style warning was corrected |
+| iOS bundle export | PASS | SDK 57 bundle, 1,955 modules |
+| Expo Doctor | WARN | 20/21 checks; 13 compatible SDK 57 patch updates available |
+| Production migration | PASS | `20261117001600_refine_notification_copy_and_routes.sql` applied with `--linked` |
+| Remote DB lint | PASS | No schema errors |
+| Physical-device UX/performance | NOT RUN | Requires current dev build and two authorized accounts |
+
 Date: 2026-11-02 · Windows · Supabase production project
 
 | Scope | Command | Result | Level |
