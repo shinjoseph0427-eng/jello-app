@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { refreshPushTokenIfGranted } from '@/features/notifications/push';
 import { clearPhotoOutbox, setPhotoOutboxUser } from '@/features/jello/photoOutbox';
 import { setClipOutboxUser } from '@/features/clips/outbox';
+import { wipeMediaCaches } from '@/lib/media';
+import { dropSnapshot, persistSnapshots, restoreSnapshot } from '@/lib/queryPersistence';
 
 type AuthValue = {
   session: Session | null;
@@ -50,9 +52,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       const nextUserId = nextSession?.user.id ?? null;
       if (activeUserId.current !== nextUserId) {
+        const previousUserId = activeUserId.current;
         activeUserId.current = nextUserId;
         profileRequest.current += 1;
         queryClient.clear();
+        // Signed out (or switched accounts): nothing of the previous account stays on the device.
+        if (previousUserId) {
+          void dropSnapshot(previousUserId);
+          void wipeMediaCaches();
+        }
         clearPhotoAccessCache();
         setPhotoOutboxUser(nextUserId);
         setClipOutboxUser(nextUserId);
@@ -65,6 +73,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);
+
+  // Per-account snapshot: restore on sign-in, keep it current while signed in.
+  useEffect(() => {
+    if (!userId) return;
+    void restoreSnapshot(queryClient, userId);
+    return persistSnapshots(queryClient, userId);
+  }, [queryClient, userId]);
 
   useEffect(() => {
     if (!userId) return;

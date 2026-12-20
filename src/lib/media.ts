@@ -1,5 +1,5 @@
 import { Image, type ImageSource } from 'expo-image';
-import type { VideoSource } from 'expo-video';
+import { clearVideoCacheAsync, type VideoSource } from 'expo-video';
 
 // Media loading rules (the same ones large feed apps use):
 // 1. Cache by content, not by URL. Storage paths never change (each upload has a new UUID), but
@@ -23,4 +23,14 @@ export function prefetchImages(items: { url?: string; path?: string }[]) {
     warmed.add(path);
     void Image.loadAsync({ uri: url, cacheKey: `clip:${path}` }).catch(() => warmed.delete(path));
   }
+}
+
+/** Sign-out / account deletion: remove every cached photo, poster and clip from this device. */
+export async function wipeMediaCaches() {
+  warmed.clear();
+  await Promise.all([
+    Image.clearMemoryCache().catch(() => false),
+    Image.clearDiskCache().catch(() => false),
+    clearVideoCacheAsync().catch(() => undefined),
+  ]);
 }
