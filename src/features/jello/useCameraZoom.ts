@@ -47,6 +47,12 @@ export function useCameraZoom(enabled: boolean) {
     label: formatZoom(factor),
     pinch,
     labelStyle,
+    /** Jump to a preset (the 1x / 2x / 3x buttons). */
+    setZoomFactor: (value: number) => {
+      const next = clampZoom(value);
+      currentFactor.set(next);
+      setFactor(next);
+    },
     resetZoom: () => {
       currentFactor.set(1);
       setFactor(1);

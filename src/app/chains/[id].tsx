@@ -5,7 +5,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams, useIsFocused } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import * as Notifications from 'expo-notifications';
 import {
   ActivityIndicator, Alert, FlatList, Pressable, Share, StyleSheet, Text, useWindowDimensions, View, type ViewToken,
 } from 'react-native';
@@ -22,8 +23,10 @@ import { chainPrompt } from '@/features/chains/prompts';
 import { promptBlock, promptReportMedia } from '@/features/clips/safety';
 import { clipMediaAvailable, composeRewind } from '@/features/clips/media';
 import { MAX_AUTOPLAY, useAutoplayAllowed } from '@/features/playback/autoplay';
+import { playableIds, ThreadCollage } from '@/components/thread/ThreadCollage';
+import { markThreadSeen } from '@/features/chains/seen';
 import { canAddMoment, canPassChain, spotsLeft, useChainView } from '@/features/chains/rules';
-import { listFriends, sendFriendRequest } from '@/features/jello/api';
+import { listFriends, markEntityNotificationsRead, notificationUnreadCount, sendFriendRequest } from '@/features/jello/api';
 import { track } from '@/lib/analytics';
 import { imageSource, prefetchImages } from '@/lib/media';
 import { colors, space, tertiaryText, type } from '@/theme/tokens';
@@ -123,6 +126,20 @@ export default function ChainDetailScreen() {
   const focused = useIsFocused();
   const chain = useQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), enabled: Boolean(id), refetchInterval: focused ? 30_000 : false });
   const [busy, setBusy] = useState(false);
+  const [coverBottom, setCoverBottom] = useState(0);
+  const [pastCover, setPastCover] = useState(false);
+  // Looking at the Thread clears its "New moment" dot in the feed.
+  const seenCount = chain.data?.contribution_count;
+  useEffect(() => {
+    if (focused && id && seenCount !== undefined) markThreadSeen(id, seenCount);
+  }, [focused, id, seenCount]);
+  // Seeing the Thread answers its notifications: clear them and refresh the app badge.
+  useEffect(() => {
+    if (!focused || !id) return;
+    void markEntityNotificationsRead(id)
+      .then((changed) => changed ? notificationUnreadCount().then((count) => Notifications.setBadgeCountAsync(count)) : undefined)
+      .catch(() => undefined);
+  }, [focused, id]);
   const friends = useQuery({ queryKey: ['friends', 'chain-pass'], queryFn: listFriends });
   const [requested, setRequested] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
@@ -343,6 +360,13 @@ export default function ChainDetailScreen() {
       <Eyebrow>{dateLabel(data.created_at)} · {data.contribution_count} of {data.target_count} moments{!completed ? ` · ${spotsText(left)}` : ''}</Eyebrow>
       <EditorialTitle size="title">{completed ? `${numberWords[count] ?? count} lives.\nOne story.` : data.title}</EditorialTitle>
       <Body muted>{completed ? data.title : instruction}</Body>
+      {count > 0 && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Watch all ${count} moments`} onLayout={(event) => setCoverBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+          onPress={() => router.push({ pathname: '/chains/[id]/preview', params: { id } })} style={({ pressed }) => pressed && styles.pressedCover}>
+          <ThreadCollage clips={data.contributions} width={Math.min(width, 560) - space.lg * 2}
+            playingIds={autoplay && !pastCover ? playableIds(data.contributions, MAX_AUTOPLAY) : undefined} />
+        </Pressable>
+      )}
       <ThreadProgress value={data.contribution_count} total={data.target_count} />
       <Path chain={data} me={me} />
       <Text accessibilityLiveRegion="polite" style={styles.status}>{statusLine(data, mine, canPass)}</Text>
@@ -372,13 +396,17 @@ export default function ChainDetailScreen() {
         keyExtractor={(slot) => (slot.kind === 'clip' ? slot.clip.id : `empty-${slot.position}`)}
         columnWrapperStyle={styles.row}
         renderItem={({ item }) => item.kind === 'clip'
-          ? <Tile clip={item.clip} me={me} width={tileWidth} chainId={id} playing={autoplay && visible.includes(item.clip.id)} onReact={react} onMenu={menu} />
+          ? <Tile clip={item.clip} me={me} width={tileWidth} chainId={id} playing={autoplay && pastCover && visible.includes(item.clip.id)} onReact={react} onMenu={menu} />
           : <EmptyTile width={tileWidth} first={item.position === data.contribution_count + 1} />}
         ListHeaderComponent={header}
         ListFooterComponent={footerList}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 70 }}
         contentContainerStyle={styles.content}
+        // The cover collage plays while it's on screen; the moment grid takes over below it, so
+        // the playback budget (MAX_AUTOPLAY) is never doubled.
+        onScroll={(event) => { const past = event.nativeEvent.contentOffset.y > coverBottom - 80; if (past !== pastCover) setPastCover(past); }}
+        scrollEventThrottle={64}
       />
       <View style={styles.footer}>
         {mine && <PrimaryButton label="Add your moment" icon="camera" busy={busy} onPress={() => void addMoment()} />}
@@ -409,6 +437,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  pressedCover: { opacity: 0.9 },
   screen: { flex: 1, backgroundColor: colors.canvas },
   loading: { marginTop: 120 },
   emptyState: { padding: space.lg, gap: 12, marginTop: 60 },

@@ -52,6 +52,7 @@ export type AnalyticsEvent =
   | 'thread_contribution_deleted'
   | 'thread_friend_request_sent'
   | 'threads_sorted'
+  | 'threads_view_changed'
   | 'thread_share_sheet_opened'
   | 'thread_started_after_completion'
   | 'thread_reaction_added'

@@ -20,27 +20,29 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Screen } from '@/components/Screen';
+import { colors } from '@/theme/tokens';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { personalInviteUrl } from '@/features/invites/shareInvite';
+import { addInviteSlot, INVITE_SLOTS, useInviteSlots } from '@/features/onboarding/inviteSlots';
+import { track } from '@/lib/analytics';
 
 // Onboarding step: invite up to five close people straight from Contacts.
 // Contacts stay on the device; tapping Invite opens Messages with a personal Jello invite link.
-const SLOT_COUNT = 5;
-const INK = '#171717';
-const BG = '#FAF9F6';
-
-type Invited = { id: string; name: string; image?: string };
+const SLOT_COUNT = INVITE_SLOTS;
+const INK = colors.text;
+const SOFT = '#FFFFFF1A';
 
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || '?';
 
 export default function InviteOnboardingScreen() {
   const { profile } = useAuth();
-  const [status, setStatus] = useState<'checking' | 'granted' | 'denied'>('checking');
+  // 'ask' = not asked yet: explain first, and only the button shows the iOS prompt.
+  const [status, setStatus] = useState<'checking' | 'ask' | 'granted' | 'denied'>('checking');
   const [contacts, setContacts] = useState<Contacts.ExistingContact[]>([]);
   const [query, setQuery] = useState('');
-  const [invited, setInvited] = useState<Invited[]>([]);
+  const invited = useInviteSlots();
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const loadContacts = async () => {
@@ -48,18 +50,19 @@ export default function InviteOnboardingScreen() {
       fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Image],
       sort: Contacts.SortTypes.FirstName,
     });
-    setContacts(response.data.filter((c) => Boolean(c.name) && Boolean(c.phoneNumbers?.length)));
+    // Closest people first: contacts you saved a photo for are usually the ones you text most.
+    const usable = response.data.filter((c) => Boolean(c.name) && Boolean(c.phoneNumbers?.length));
+    setContacts([...usable.filter((c) => c.imageAvailable || c.image?.uri), ...usable.filter((c) => !(c.imageAvailable || c.image?.uri))]);
   };
 
   useEffect(() => {
     void (async () => {
       try {
         const current = await Contacts.getPermissionsAsync();
-        const permission = current.granted || !current.canAskAgain ? current : await Contacts.requestPermissionsAsync();
-        if (permission.granted) {
+        if (current.granted) {
           await loadContacts();
           setStatus('granted');
-        } else setStatus('denied');
+        } else setStatus(current.canAskAgain ? 'ask' : 'denied');
       } catch {
         setStatus('denied');
       }
@@ -74,15 +77,25 @@ export default function InviteOnboardingScreen() {
   const invitedIds = useMemo(() => new Set(invited.map((p) => p.id)), [invited]);
   const left = SLOT_COUNT - invited.length;
 
-  const inviteText = async () => {
-    return `Join me on Jello. Tap once to add ${profile?.display_name ?? 'me'}: ${await personalInviteUrl()}`;
+  const allowContacts = async () => {
+    try {
+      const permission = await Contacts.requestPermissionsAsync();
+      if (permission.granted) { await loadContacts(); setStatus('granted'); }
+      else setStatus('denied');
+    } catch { setStatus('denied'); }
+  };
+
+  // A 1:1 text that names them converts far better than a generic share: it reads like you wrote it.
+  const inviteText = async (firstName?: string) => {
+    const hi = firstName ? `${firstName}!! ` : '';
+    return `${hi}i saved you a spot on my jello 👀 3 sec videos with just us. tap to add me (${profile?.display_name ?? 'me'}): ${await personalInviteUrl()}`;
   };
 
   const invite = async (contact: Contacts.ExistingContact) => {
     if (busyId || invitedIds.has(contact.id) || left <= 0) return;
     setBusyId(contact.id);
     try {
-      const text = await inviteText();
+      const text = await inviteText(contact.firstName ?? contact.name.split(' ')[0]);
       const number = contact.phoneNumbers?.[0]?.number?.replace(/[^+\d]/g, '');
       const separator = Platform.OS === 'ios' ? '&' : '?';
       try {
@@ -90,7 +103,8 @@ export default function InviteOnboardingScreen() {
       } catch {
         await Share.share({ message: text });
       }
-      setInvited((current) => [...current, { id: contact.id, name: contact.name, image: contact.image?.uri }]);
+      addInviteSlot({ id: contact.id, name: contact.name, image: contact.image?.uri });
+      track('invite_shared', { source: 'onboarding_contacts' });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
     } catch (error) {
       Alert.alert('Invite unavailable', error instanceof Error ? error.message : 'Try again.');
@@ -145,12 +159,12 @@ export default function InviteOnboardingScreen() {
       </ScrollView>
       {status === 'granted' && (
         <View style={styles.search}>
-          <SymbolView name="magnifyingglass" tintColor="#6F6C67" size={18} />
+          <SymbolView name="magnifyingglass" tintColor={colors.secondary} size={18} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search your contacts"
-            placeholderTextColor="#8A8780"
+            placeholderTextColor={colors.secondary}
             style={styles.searchInput}
             autoCorrect={false}
           />
@@ -160,8 +174,8 @@ export default function InviteOnboardingScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <Stack.Screen options={{ gestureEnabled: false, contentStyle: { backgroundColor: BG } }} />
+    <Screen>
+      <Stack.Screen options={{ gestureEnabled: false }} />
       <View style={styles.topBar}>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={next}>
           <Text style={styles.skip}>Skip</Text>
@@ -170,6 +184,22 @@ export default function InviteOnboardingScreen() {
 
       {status === 'checking' ? (
         <>{header}<ActivityIndicator color={INK} style={{ marginTop: 32 }} /></>
+      ) : status === 'ask' ? (
+        <View style={{ flex: 1 }}>
+          {header}
+          <View style={styles.denied}>
+            <Text style={styles.deniedText}>
+              Pick your people from Contacts and text them a personal invite. Your contacts stay on this phone and are never uploaded.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => void allowContacts()} style={styles.secondaryButton}>
+              <GlassCapsule interactive tintColor={INK_GLASS} />
+              <Text style={styles.secondaryText}>Choose from Contacts</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void shareLink()} hitSlop={8}>
+              <Text style={styles.settingsLink}>Share invite link instead</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : status === 'denied' ? (
         <View style={{ flex: 1 }}>
           {header}
@@ -239,55 +269,55 @@ export default function InviteOnboardingScreen() {
         onPress={next}
         style={({ pressed }) => [styles.continue, invited.length > 0 && styles.continueOn, pressed && styles.pressed]}
       >
+        <GlassCapsule interactive clear />
         <Text style={[styles.continueText, invited.length > 0 && styles.continueTextOn]}>Continue  →</Text>
       </Pressable>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
   topBar: { height: 44, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 20 },
-  skip: { color: '#6F6C67', fontSize: 16, fontWeight: '600' },
+  skip: { color: colors.secondary, fontSize: 16, fontWeight: '600' },
   title: { color: INK, fontSize: 30, lineHeight: 36, fontWeight: '700', textAlign: 'center', paddingHorizontal: 24, marginTop: 8 },
   accent: { color: INK },
-  subtitle: { color: '#6F6C67', fontSize: 17, textAlign: 'center', marginTop: 10 },
+  subtitle: { color: colors.secondary, fontSize: 17, textAlign: 'center', marginTop: 10 },
   slots: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 8, gap: 16 },
   slot: { width: 86, alignItems: 'center', gap: 10 },
   slotCircle: { width: 78, height: 78, borderRadius: 39, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  slotEmpty: { borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#C9C5BE' },
-  slotFilled: { borderWidth: 2, borderColor: INK, backgroundColor: '#EEECE7' },
+  slotEmpty: { borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#FFFFFF59' },
+  slotFilled: { borderWidth: 2, borderColor: INK, backgroundColor: SOFT },
   slotImage: { width: '100%', height: '100%' },
   slotInitials: { color: INK, fontSize: 24, fontWeight: '800' },
   slotLabel: { color: INK, fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  slotLabelEmpty: { color: '#8A8780', fontWeight: '600' },
-  search: { height: 50, marginHorizontal: 20, marginTop: 22, marginBottom: 8, borderRadius: 25, backgroundColor: '#EEECE7', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
+  slotLabelEmpty: { color: colors.secondary, fontWeight: '600' },
+  search: { height: 50, marginHorizontal: 20, marginTop: 22, marginBottom: 8, borderRadius: 25, backgroundColor: SOFT, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 10 },
   searchInput: { flex: 1, height: '100%', color: INK, fontSize: 16 },
   list: { paddingBottom: 110 },
   row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 14 },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#EEECE7', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: SOFT, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarImage: { width: '100%', height: '100%' },
   avatarText: { color: INK, fontSize: 18, fontWeight: '700' },
   rowCopy: { flex: 1 },
   name: { color: INK, fontSize: 17, fontWeight: '600' },
-  detail: { color: '#6F6C67', fontSize: 14, marginTop: 2 },
+  detail: { color: colors.secondary, fontSize: 14, marginTop: 2 },
   inviteButton: { minWidth: 100, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, overflow: 'hidden' },
   inviteGlass: { ...StyleSheet.absoluteFill, borderRadius: 21 },
   // Pre-iOS 26 fallback: solid ink.
-  inviteFallback: { backgroundColor: INK },
-  inviteDone: { backgroundColor: '#EEECE7' },
+  inviteFallback: { backgroundColor: SOFT },
+  inviteDone: { backgroundColor: SOFT },
   inviteOff: { opacity: 0.35 },
   inviteText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  inviteDoneText: { color: '#6F6C67' },
+  inviteDoneText: { color: colors.secondary },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-  empty: { color: '#6F6C67', textAlign: 'center', marginTop: 24 },
+  empty: { color: colors.secondary, textAlign: 'center', marginTop: 24 },
   denied: { paddingHorizontal: 28, paddingTop: 28, alignItems: 'center', gap: 16 },
-  deniedText: { color: '#6F6C67', fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  deniedText: { color: colors.secondary, fontSize: 15, lineHeight: 21, textAlign: 'center' },
   secondaryButton: { height: 48, paddingHorizontal: 22, borderRadius: 24, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  settingsLink: { color: '#6F6C67', fontSize: 15, fontWeight: '600' },
-  continue: { position: 'absolute', left: 20, right: 20, bottom: 34, height: 58, borderRadius: 29, backgroundColor: '#EEECE7', alignItems: 'center', justifyContent: 'center' },
-  continueOn: { backgroundColor: INK },
-  continueText: { color: '#8A8780', fontSize: 18, fontWeight: '800' },
-  continueTextOn: { color: '#FFFFFF' },
+  settingsLink: { color: colors.secondary, fontSize: 15, fontWeight: '600' },
+  continue: { position: 'absolute', left: 20, right: 20, bottom: 34, height: 58, borderRadius: 29, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  continueOn: {},
+  continueText: { color: colors.text, opacity: 0.6, fontSize: 18, fontWeight: '800' },
+  continueTextOn: { opacity: 1 },
 });

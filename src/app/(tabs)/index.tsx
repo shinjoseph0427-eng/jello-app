@@ -24,7 +24,6 @@ import { useCameraAccess } from '@/features/jello/useCameraAccess';
 import { useCameraZoom } from '@/features/jello/useCameraZoom';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { useFirstJelloGuide } from '@/features/onboarding/firstJelloGuide';
-import { saveNotificationPrompt, shouldReaskNotifications } from '@/features/notifications/permissionPrompt';
 import { shareInviteLink } from '@/features/invites/shareInvite';
 import { CoachMark } from '@/components/CoachMark';
 import { FirstJelloCelebration } from '@/components/FirstJelloCelebration';
@@ -130,6 +129,8 @@ const discard = (preparation: Preparation | null) => {
   }).catch(() => undefined);
 };
 
+const isDarkHour = () => { const hour = new Date().getHours(); return hour >= 19 || hour < 6; };
+
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
@@ -193,7 +194,22 @@ export default function CameraScreen() {
   // What the send bar says: the Thread you picked, or the friends you picked.
   const recipientNames = selectedThread ? selectedThread.title : pickedFriends.map((person) => person.display_name).join(', ');
   const [celebrating, setCelebrating] = useState(false);
-  const { zoom, label: zoomLabel, pinch, labelStyle: zoomLabelStyle, resetZoom } = useCameraZoom(previewActive && !captured);
+  const { zoom, factor: zoomFactor, label: zoomLabel, pinch, labelStyle: zoomLabelStyle, resetZoom, setZoomFactor } = useCameraZoom(previewActive && !captured);
+  // Light: the flashlight on the back camera; on the selfie camera the screen edges glow like a ring light.
+  const [light, setLight] = useState(false);
+  const selfieLight = light && facing === 'front' && !captured;
+  // The light button only appears when it's dark out. The camera API gives no brightness
+  // reading, so "dark" is evening/night by the phone's clock (checked every minute).
+  const [dark, setDark] = useState(isDarkHour);
+  useEffect(() => { const timer = setInterval(() => setDark(isDarkHour()), 60_000); return () => clearInterval(timer); }, []);
+  // Zoom buttons stay hidden at 1x; zooming shows them, and they fade out 2.5 s after the last change.
+  const [idleZoom, setIdleZoom] = useState(1);
+  useEffect(() => {
+    if (zoomFactor <= 1.05) return;
+    const timer = setTimeout(() => setIdleZoom(zoomFactor), 2500);
+    return () => clearTimeout(timer);
+  }, [zoomFactor]);
+  const zoomShown = zoomFactor > 1.05 && idleZoom !== zoomFactor;
   const recordMuted = !micPermission?.granted;
 
   useFocusEffect(
@@ -348,17 +364,7 @@ export default function CameraScreen() {
   const inviteFromGuide = () => {
     void shareInviteLink('first_jello_guide').catch(() => Alert.alert('Invite unavailable', 'Try again in a moment.'));
   };
-  // One follow-up pre-prompt for people who skipped notifications during onboarding.
-  const maybeReaskNotifications = async () => {
-    if (!userId || !await shouldReaskNotifications(userId)) return;
-    await saveNotificationPrompt(userId, 'skipped', true);
-    router.push({ pathname: '/onboarding/notifications', params: { reask: '1' } });
-  };
-  const finishCelebration = useCallback(() => {
-    setCelebrating(false);
-    void maybeReaskNotifications();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
+  const finishCelebration = useCallback(() => setCelebrating(false), []);
   const openFriendDiscovery = () => {
     setPickerOpen(false);
     router.push('/friend-discovery');
@@ -443,7 +449,6 @@ export default function CameraScreen() {
       if (sentThread) router.navigate({ pathname: '/chains/[id]', params: { id: sentThread } });
       else router.navigate('/(tabs)/moments');
       if (guide.completeFirstSend()) setCelebrating(true);
-      else void maybeReaskNotifications();
     } catch (error) {
       Alert.alert('Clip couldn’t be sent', clipQueueErrorMessage(error));
     } finally {
@@ -481,7 +486,7 @@ export default function CameraScreen() {
             ) : (
               previewActive && <CameraView key={sessionKey} ref={camera}
                 style={styles.cameraPreview}
-                facing={facing} mirror={facing === 'front'} mode="video" zoom={zoom}
+                facing={facing} mirror={facing === 'front'} mode="video" zoom={zoom} enableTorch={light && facing === 'back'}
                 videoQuality="1080p" mute={recordMuted}
                 onCameraReady={onCameraReady} onMountError={onMountError} />
             )}
@@ -511,6 +516,16 @@ export default function CameraScreen() {
                 </>
               ) : null}
             </View>
+            {selfieLight && <View pointerEvents="none" style={styles.ringLight} />}
+            {!captured && zoomShown && <View style={[styles.zoomRow, { bottom: Math.max(insets.bottom, space.md) + 72 + RING_SIZE + 66 }]}>
+              {[1, 2, 3].map((value) => {
+                const on = value === 1 ? zoomFactor < 1.5 : value === 2 ? zoomFactor >= 1.5 && zoomFactor < 2.5 : zoomFactor >= 2.5;
+                return <Pressable key={value} accessibilityRole="button" accessibilityLabel={`Zoom ${value}x`} hitSlop={4}
+                  onPress={() => setZoomFactor(value)} style={[styles.zoomChip, on && styles.zoomChipOn]}>
+                  <Text style={[styles.zoomChipText, on && styles.zoomChipTextOn]}>{on ? zoomLabel : `${value}`}</Text>
+                </Pressable>;
+              })}
+            </View>}
             {targetLabel && <View pointerEvents="none" style={styles.targetChip}><Text style={styles.targetChipText}>{targetLabel}</Text></View>}
             {!captured && <Animated.View pointerEvents="none" style={[styles.zoomLabel, zoomLabelStyle]}>
               <Text accessibilityLiveRegion="polite" style={styles.zoomLabelText}>{zoomLabel}</Text>
@@ -521,6 +536,11 @@ export default function CameraScreen() {
           </View>
         </GestureDetector>
         <View pointerEvents="box-none" style={[styles.cameraHeader, { height: insets.top + 58, paddingTop: insets.top + 12 }]}>
+          {(dark || light) && !captured && <Pressable accessibilityRole="switch" accessibilityState={{ checked: light }}
+              accessibilityLabel={facing === 'front' ? 'Selfie light' : 'Flashlight'} hitSlop={6}
+              onPress={() => setLight((value) => !value)} style={[styles.headerGlass, styles.lightButton, { top: insets.top + 12 }]}>
+              <GlassControl><View style={styles.lightInner}><SymbolView name={light ? 'bolt.fill' : 'bolt.slash.fill'} tintColor={light ? '#FFD60A' : '#FFFFFF'} size={18} /></View></GlassControl>
+            </Pressable>}
           <View style={styles.cameraHeaderRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Start a Jello Thread" onPress={() => router.push({ pathname: '/chains/new', params: { mode: 'self' } })} style={[styles.headerGlass, styles.chainPill]}>
               <GlassControl><View style={styles.friendsPillContent}><SymbolView name="link" size={18} tintColor="#FFFFFF" /><Text style={styles.headerLabel}>Thread</Text></View></GlassControl>
@@ -739,6 +759,15 @@ const styles = StyleSheet.create({
   guideInvite: { minHeight: 48, borderRadius: 24, overflow: 'hidden', paddingHorizontal: 22, justifyContent: 'center' },
   guideInviteText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   testingNote: { color: colors.secondary, fontSize: 13, lineHeight: 18, marginTop: 4 },
+  // Warm white frame around the preview: lights a face in the dark on the selfie camera.
+  ringLight: { ...StyleSheet.absoluteFill, borderWidth: 30, borderColor: '#FFF6E8', borderRadius: 38, shadowColor: '#FFF6E8', shadowOpacity: 1, shadowRadius: 24 },
+  lightButton: { width: 44, position: 'absolute', right: 16 },
+  lightInner: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  zoomRow: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 6, padding: 4, borderRadius: 20, backgroundColor: '#00000040' },
+  zoomChip: { minWidth: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  zoomChipOn: { backgroundColor: '#00000066' },
+  zoomChipText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  zoomChipTextOn: { color: '#FFD60A', fontSize: 13 },
   zoomLabel: { position: 'absolute', alignSelf: 'center', bottom: 150, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: '#19191DCC' },
   zoomLabelText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], fontFamily: Platform.OS === 'ios' ? 'ui-rounded' : undefined },
   topBar: {

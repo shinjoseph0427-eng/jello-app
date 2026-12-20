@@ -11,16 +11,15 @@ import { dailyReminderEnabled, setDailyReminderEnabled } from '@/features/notifi
 import { setAutoplayEnabled, useAutoplaySetting } from '@/features/playback/autoplay';
 import { colors, space } from '@/theme/tokens';
 
+// Same Moment and Groups became Threads; their old categories stay valid server-side but aren't shown.
 const categories: { value: NotificationCategory; label: string; note: string }[] = [
-  { value: 'together', label: 'Together', note: 'When a friend starts a moment with you or adds their clip' },
-  { value: 'same_moment', label: 'Same Moment', note: 'When friends ask everyone to capture in the next 5 minutes' },
-  { value: 'replies', label: 'Replies', note: 'When someone replies to your clip' },
-  { value: 'reactions', label: 'Reactions', note: 'When someone reacts to your moment' },
-  { value: 'groups', label: 'Groups', note: 'When you’re added to a group' },
-  { value: 'rewind', label: 'Rewind', note: 'When your weekly Rewind is ready' },
+  { value: 'together', label: 'Threads', note: 'Passed to you, someone added theirs, 1 spot left, complete' },
   { value: 'friends', label: 'Friend requests', note: 'New requests and accepted invites' },
+  { value: 'replies', label: 'Replies', note: 'When someone replies to your moment' },
+  { value: 'reactions', label: 'Reactions', note: 'When someone reacts to your moment' },
   { value: 'nudges', label: 'Nudges', note: 'Gentle reminders from friends' },
-];
+  { value: 'rewind', label: 'Rewind', note: 'When your weekly Rewind is ready' },
+]
 
 export default function NotificationSettingsScreen() {
   const [status, setStatus] = useState<string>();

@@ -17,7 +17,7 @@ import {
 } from '@/features/jello/api';
 import { colors, radius, space, paperActionText, neutralActionSurface } from '@/theme/tokens';
 
-const iconByType: Record<AppNotification['event_type'], 'person.badge.plus' | 'person.2.fill' | 'camera.fill' | 'rectangle.split.2x1.fill' | 'heart.fill' | 'globe' | 'checkmark.circle.fill' | 'hand.wave.fill' | 'person.3.fill' | 'video.fill' | 'timer' | 'arrowshape.turn.up.left.fill' | 'play.rectangle.fill' | 'link'> = {
+const iconByType: Record<AppNotification['event_type'], 'person.badge.plus' | 'person.2.fill' | 'camera.fill' | 'rectangle.split.2x1.fill' | 'heart.fill' | 'globe' | 'checkmark.circle.fill' | 'hand.wave.fill' | 'person.3.fill' | 'video.fill' | 'timer' | 'arrowshape.turn.up.left.fill' | 'play.rectangle.fill' | 'link' | 'plus.circle.fill' | 'arrow.turn.up.right'> = {
   nudge: 'hand.wave.fill',
   group_added: 'person.3.fill',
   together_invite: 'video.fill',
@@ -25,9 +25,10 @@ const iconByType: Record<AppNotification['event_type'], 'person.badge.plus' | 'p
   same_moment: 'timer',
   clip_reply: 'arrowshape.turn.up.left.fill',
   rewind_ready: 'play.rectangle.fill',
-  chain_invite: 'link',
-  chain_turn: 'link',
-  chain_accepted: 'link',
+  chain_invite: 'arrow.turn.up.right',
+  chain_turn: 'arrow.turn.up.right',
+  chain_accepted: 'person.2.fill',
+  chain_grew: 'plus.circle.fill',
   chain_completed: 'checkmark.circle.fill',
   friend_request: 'person.badge.plus',
   friend_accepted: 'person.2.fill',
@@ -37,6 +38,11 @@ const iconByType: Record<AppNotification['event_type'], 'person.badge.plus' | 'p
   public_approval_requested: 'globe',
   moment_published: 'checkmark.circle.fill',
 };
+
+// Thread events are about the Thread, so its name leads; the body says who did what.
+const isThreadEvent = (type: AppNotification['event_type']) => type.startsWith('chain_');
+const rowTitle = (item: AppNotification) => isThreadEvent(item.event_type) ? item.title : item.actor_name ?? item.title;
+const needsYou = (item: AppNotification) => !item.read_at && (item.event_type === 'chain_turn' || item.event_type === 'chain_invite');
 
 function relativeTime(value: string) {
   const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
@@ -112,7 +118,7 @@ export default function NotificationsScreen() {
       ListEmptyComponent={loading ? <ActivityIndicator color={colors.text} /> : <NoNotificationsYet />}
       renderItem={({ item }) => <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.title}. ${item.body}`}
+        accessibilityLabel={`${rowTitle(item)}. ${item.body}`}
         onPress={() => void open(item)}
         onLongPress={() => Alert.alert(item.title, 'Remove this notification from your inbox?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void remove(item) }])}
         style={({ pressed }) => [styles.row, !item.read_at && styles.unread, pressed && styles.pressed]}
@@ -129,7 +135,7 @@ export default function NotificationsScreen() {
             />
           ) : <SymbolView name={iconByType[item.event_type]} tintColor={!item.read_at ? '#19191D' : colors.secondary} size={20} />}
         </View>
-        <View style={styles.copy}><View style={styles.titleLine}><Text numberOfLines={1} style={[styles.title, !item.read_at && styles.titleUnread]}>{item.actor_name ?? item.title}</Text><Text style={styles.time}>{relativeTime(item.created_at)}</Text></View><Text numberOfLines={2} style={styles.body}>{item.body}</Text>{item.event_type === 'friend_request' && item.entity_id && requestIds.has(item.entity_id) ? <View style={styles.requestActions}><Pressable onPress={() => void respond(item, false)} hitSlop={8}><Text style={styles.decline}>Decline</Text></Pressable><Pressable onPress={() => void respond(item, true)} style={styles.accept}><Text style={styles.acceptText}>Accept</Text></Pressable></View> : null}</View>
+        <View style={styles.copy}><View style={styles.titleLine}><Text numberOfLines={1} style={[styles.title, !item.read_at && styles.titleUnread]}>{rowTitle(item)}</Text><Text style={styles.time}>{relativeTime(item.created_at)}</Text></View><Text numberOfLines={2} style={styles.body}>{item.body}</Text>{needsYou(item) ? <Text style={styles.cta}>Add your moment ›</Text> : null}{item.event_type === 'friend_request' && item.entity_id && requestIds.has(item.entity_id) ? <View style={styles.requestActions}><Pressable onPress={() => void respond(item, false)} hitSlop={8}><Text style={styles.decline}>Decline</Text></Pressable><Pressable onPress={() => void respond(item, true)} style={styles.accept}><Text style={styles.acceptText}>Accept</Text></Pressable></View> : null}</View>
         {!item.read_at ? <View style={styles.dot} /> : null}
       </Pressable>}
     />
@@ -157,6 +163,7 @@ const styles = StyleSheet.create({
   titleUnread: { fontWeight: '800' },
   body: { color: colors.text, fontSize: 14, lineHeight: 19 },
   time: { color: colors.text, fontSize: 12 },
+  cta: { marginTop: 2, color: colors.text, fontSize: 13, fontWeight: '800' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.text },
   requestActions: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 16 },
   decline: { color: colors.text, fontWeight: '700' },

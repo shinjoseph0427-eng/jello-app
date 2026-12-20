@@ -1,120 +1,122 @@
 import { GlassCapsule } from '@/components/GlassCapsule';
 import { INK_GLASS } from '@/components/thread/ui';
+import { Camera } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import * as Notifications from 'expo-notifications';
+import { ActivityIndicator, AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Screen } from '@/components/Screen';
+import { colors } from '@/theme/tokens';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { useAppPermissions, type PermissionState } from '@/features/permissions/usePermissions';
 import { refreshPushTokenIfGranted, requestPushPermission } from '@/features/notifications/push';
 import { saveNotificationPrompt } from '@/features/notifications/permissionPrompt';
 
-// Pre-permission step. Only "Turn on notifications" triggers the OS prompt.
-// Onboarding: shown immediately after profile setup, before connecting with friends.
-// ?reask=1: the single follow-up after a user who skipped sends their first jello.
-export default function NotificationOnboardingScreen() {
-  const { reask } = useLocalSearchParams<{ reask?: string }>();
-  const isReask = reask === '1';
+// Onboarding asks for everything Jello needs, once, in one place: camera + mic to record
+// your 3 seconds, notifications to hear when a Thread is waiting. Each is optional here and
+// can be turned on later from Settings › Permissions. Contacts stay opt-in on Find friends.
+export default function PermissionsOnboardingScreen() {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [checking, setChecking] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const { camera, notifications, refresh } = useAppPermissions();
+  const [busy, setBusy] = useState<'camera' | 'notifications' | null>(null);
 
-  const done = async () => {
-    if (isReask) {
-      if (router.canGoBack()) router.back();
-      else router.replace('/(tabs)');
-      return;
-    }
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+    return () => sub.remove();
+  }, [refresh]);
+
+  const allowCamera = async () => {
+    if (busy) return;
+    if (camera === 'blocked') { void Linking.openSettings(); return; }
+    setBusy('camera');
+    try {
+      const cam = await Camera.requestCameraPermissionsAsync();
+      if (cam.granted) await Camera.requestMicrophonePermissionsAsync();
+      void Haptics.selectionAsync().catch(() => undefined);
+    } catch { /* state below shows what happened */ } finally { refresh(); setBusy(null); }
+  };
+
+  const allowNotifications = async () => {
+    if (busy || !userId) return;
+    if (notifications === 'blocked') { void Linking.openSettings(); return; }
+    setBusy('notifications');
+    try {
+      const result = await requestPushPermission();
+      await saveNotificationPrompt(userId, result === 'unavailable' ? 'skipped' : result);
+      if (result === 'granted') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+    } finally { refresh(); setBusy(null); }
+  };
+
+  const next = () => {
+    if (busy) return;
+    if (userId && notifications !== 'granted') void saveNotificationPrompt(userId, notifications === 'blocked' ? 'denied' : 'skipped');
+    if (notifications === 'granted') void refreshPushTokenIfGranted().catch(() => undefined);
     router.replace('/onboarding/connect');
   };
 
-  // Skip the screen when the OS already has an answer: never nag after an OS-level "no".
-  useEffect(() => {
-    let cancelled = false;
-    void Notifications.getPermissionsAsync()
-      .then(async (current) => {
-        if (cancelled || !userId) return;
-        if (current.status === 'granted') {
-          await saveNotificationPrompt(userId, 'granted', isReask);
-          void refreshPushTokenIfGranted().catch(() => undefined);
-          await done();
-        } else if (current.status === 'denied' && !current.canAskAgain) {
-          await saveNotificationPrompt(userId, 'denied', isReask);
-          await done();
-        } else setChecking(false);
-      })
-      .catch(() => { if (!cancelled) setChecking(false); });
-    return () => { cancelled = true; };
-    // Runs once per mount; `done` only navigates.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
-
-  const turnOn = async () => {
-    if (busy || !userId) return;
-    setBusy(true);
-    try {
-      const result = await requestPushPermission();
-      await saveNotificationPrompt(userId, result === 'unavailable' ? 'skipped' : result, isReask);
-      if (result === 'granted') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-      await done();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const notNow = async () => {
-    if (busy || !userId) return;
-    void Haptics.selectionAsync().catch(() => undefined);
-    await saveNotificationPrompt(userId, 'skipped', isReask);
-    await done();
-  };
+  const allSet = camera === 'granted' && notifications === 'granted';
+  const loading = camera === 'unknown' || notifications === 'unknown';
 
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <Stack.Screen options={{ gestureEnabled: isReask, animation: isReask ? 'slide_from_bottom' : 'fade' }} />
-      {checking ? <View style={styles.center}><ActivityIndicator color="#171717" /></View> : <>
+    <Screen style={styles.root}>
+      <Stack.Screen options={{ gestureEnabled: false, animation: 'fade' }} />
+      {loading ? <View style={styles.center}><ActivityIndicator color={colors.text} /></View> : <>
         <View style={styles.center}>
-          <View style={styles.badge}>
-            <SymbolView name="bell.badge.fill" size={44} tintColor="#171717"
-              fallback={<Image source={require('../../../assets/images/doodles/paper-plane.png')}
-                tintColor="#171717" style={styles.fallbackIcon} contentFit="contain" />} />
+          <Text accessibilityRole="header" style={styles.title}>Two quick things</Text>
+          <Text style={styles.copy}>So you can add your 3 seconds, and know when a Thread is waiting for you.</Text>
+          <View style={styles.list}>
+            <PermissionRow icon="camera.fill" title="Camera & microphone" note="Record your moment. Nothing is shared until you send it."
+              state={camera} busy={busy === 'camera'} onPress={() => void allowCamera()} />
+            <PermissionRow icon="bell.badge.fill" title="Notifications" note="When you’re passed a Thread, a spot is about to fill, or it’s complete."
+              state={notifications} busy={busy === 'notifications'} onPress={() => void allowNotifications()} />
           </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            {isReask ? 'nice, first jello sent 👀' : 'Don’t miss a jello 👀'}
-          </Text>
-          <Text style={styles.copy}>
-            {isReask
-              ? 'Turn on notifications to know when friends add their clips, plus one daily nudge.'
-              : 'Know when friends send you a jello, plus one daily nudge to send yours.'}
-          </Text>
         </View>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void turnOn()}
-          style={({ pressed }) => [styles.primary, (pressed || busy) && styles.pressed]}>
+        <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={next}
+          style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
           <GlassCapsule interactive tintColor={INK_GLASS} />
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Turn on notifications</Text>}
+          <Text style={styles.primaryText}>{allSet ? 'Continue' : 'Continue for now'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void notNow()} hitSlop={8} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Not now</Text>
-        </Pressable>
+        <Text style={styles.footnote}>{allSet ? 'You’re all set.' : 'You can turn these on anytime in Settings › Permissions.'}</Text>
       </>}
-    </SafeAreaView>
+    </Screen>
   );
 }
 
+function PermissionRow({ icon, title, note, state, busy, onPress }: {
+  icon: 'camera.fill' | 'bell.badge.fill'; title: string; note: string; state: PermissionState; busy: boolean; onPress: () => void;
+}) {
+  return <View style={styles.row}>
+    <GlassCapsule radius={22} />
+    <View style={styles.rowIcon}><SymbolView name={icon} size={22} tintColor={colors.text} /></View>
+    <View style={styles.rowCopy}>
+      <Text style={styles.rowTitle}>{title}</Text>
+      <Text style={styles.rowNote}>{note}</Text>
+    </View>
+    {state === 'granted' ? <SymbolView name="checkmark.circle.fill" size={26} tintColor="#30D158" accessibilityLabel={`${title} on`} />
+      : <Pressable accessibilityRole="button" accessibilityLabel={`Allow ${title}`} onPress={onPress} disabled={busy} hitSlop={6}
+        style={({ pressed }) => [styles.allow, pressed && styles.pressed]}>
+        {busy ? <ActivityIndicator color="#171717" /> : <Text style={styles.allowText}>{state === 'blocked' ? 'Settings' : 'Allow'}</Text>}
+      </Pressable>}
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#FAF9F6', paddingHorizontal: 24 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  badge: { width: 96, height: 96, borderRadius: 34, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: '#DDD9D2', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  fallbackIcon: { width: 44, height: 44 },
-  title: { color: '#171717', fontSize: 30, fontWeight: '700', letterSpacing: -0.8, textAlign: 'center' },
-  copy: { color: '#6F6C67', fontSize: 16, lineHeight: 22, textAlign: 'center', maxWidth: 320 },
-  primary: { minHeight: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  root: {},
+  center: { flex: 1, paddingHorizontal: 24, justifyContent: 'center', gap: 12 },
+  title: { color: colors.text, fontSize: 32, fontWeight: '800', letterSpacing: -0.8 },
+  copy: { color: colors.text, opacity: 0.8, fontSize: 16, lineHeight: 22, maxWidth: 340 },
+  list: { marginTop: 18, gap: 12 },
+  row: { minHeight: 84, borderRadius: 22, overflow: 'hidden', padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF1F', alignItems: 'center', justifyContent: 'center' },
+  rowCopy: { flex: 1, gap: 3 },
+  rowTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  rowNote: { color: colors.secondary, fontSize: 13, lineHeight: 18 },
+  allow: { minWidth: 76, height: 36, borderRadius: 18, backgroundColor: '#FFFFFF', paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  allowText: { color: '#171717', fontSize: 14, fontWeight: '700' },
+  primary: { marginHorizontal: 24, minHeight: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   primaryText: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  secondary: { minHeight: 50, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  secondaryText: { color: '#6F6C67', fontSize: 16, fontWeight: '600' },
+  footnote: { color: colors.secondary, fontSize: 13, textAlign: 'center', marginTop: 12, marginBottom: 8 },
 });

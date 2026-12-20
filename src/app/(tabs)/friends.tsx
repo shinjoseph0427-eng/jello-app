@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
   sheetAccentText: { color: sheetAccent, fontWeight: '800' },
   sheetInvite: { maxWidth: 680, paddingHorizontal: 0, paddingVertical: 0, gap: 10 },
   sheetSectionTitle: { color: '#FFFFFF', fontFamily: avatarFont, fontSize: 18, fontWeight: '700', textAlign: 'left' },
-  sheetShareOptions: { backgroundColor: '#EEECE7', borderRadius: 21, padding: 13 },
+  sheetShareOptions: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth, borderColor: '#FFFFFF2E', borderRadius: 21, padding: 13 },
   // Clear glass around each app icon, so it reads as one family with the other glass controls.
   sheetBrandCircle: { backgroundColor: 'transparent', width: 62, height: 62, borderRadius: 31, overflow: 'hidden' },
   backButton: { position: 'absolute', left: space.md, top: 12, zIndex: 10, width: tabActionSize, height: tabActionSize, borderRadius: tabActionSize / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

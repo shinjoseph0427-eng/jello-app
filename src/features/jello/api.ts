@@ -84,7 +84,8 @@ export type AppNotification = {
     | 'chain_invite'
     | 'chain_turn'
     | 'chain_accepted'
-    | 'chain_completed';
+    | 'chain_completed'
+    | 'chain_grew';
   entity_id: string | null;
   title: string;
   body: string;
@@ -579,6 +580,13 @@ export async function markNotificationRead(notificationId: string) {
     target_notification_id: notificationId,
   });
   if (error) throw error;
+}
+
+/** Marks every inbox item about one Thread (or other entity) read; returns how many changed. */
+export async function markEntityNotificationsRead(entityId: string) {
+  const { data, error } = await client().rpc('mark_entity_notifications_read', { target_entity: entityId });
+  if (error) throw error;
+  return Number(data ?? 0);
 }
 
 export async function markAllNotificationsRead() {

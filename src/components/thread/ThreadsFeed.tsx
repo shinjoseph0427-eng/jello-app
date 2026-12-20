@@ -3,24 +3,26 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS, Alert, FlatList, LayoutAnimation, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from 'react-native';
+import { playableIds, ThreadCollage } from '@/components/thread/ThreadCollage';
+import { hasNewMoments, useSeenVersion } from '@/features/chains/seen';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientBackground } from '@/components/AmbientBackground';
-import { ClipPlayer } from '@/components/ClipPlayer';
 import { GlassCapsule } from '@/components/GlassCapsule';
-import { LightMesh } from '@/components/LightMesh';
 import { ProfileCircle } from '@/components/MainTabHeader';
-import { INK_GLASS } from '@/components/thread/ui';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { getChain, listMyChains, type ChainSummary } from '@/features/chains/api';
 import { summaryCanAdd } from '@/features/chains/rules';
-import { useAutoplayAllowed } from '@/features/playback/autoplay';
+import { MAX_AUTOPLAY, useAutoplayAllowed } from '@/features/playback/autoplay';
 import { track } from '@/lib/analytics';
 import { imageSource } from '@/lib/media';
 import { colors } from '@/theme/tokens';
 
 const GAP = 14;
+// Same backdrop as the rest of the app; text follows the theme.
+const INK = colors.text;
+const INK_SOFT = colors.secondary;
 
 type SortMode = 'smart' | 'recent' | 'fullest' | 'complete';
 const SORTS: { mode: SortMode; label: string }[] = [
@@ -30,6 +32,30 @@ const SORTS: { mode: SortMode; label: string }[] = [
   { mode: 'complete', label: 'Completed first' },
 ];
 const SORT_KEY = 'jello.thread-sort.v1';
+const VIEW_KEY = 'jello.thread-view.v2';
+type ThreadView = 'albums' | 'grid' | 'months';
+const VIEWS: ThreadView[] = ['albums', 'grid', 'months'];
+const VIEW_LABEL: Record<ThreadView, string> = { albums: 'albums', grid: 'grid', months: 'by month' };
+// The icon shows where the next tap goes.
+const VIEW_ICON: Record<ThreadView, 'rectangle.grid.1x2' | 'square.grid.3x3' | 'calendar'> = { albums: 'rectangle.grid.1x2', grid: 'square.grid.3x3', months: 'calendar' };
+
+type MonthRow = { kind: 'header'; key: string; label: string } | { kind: 'row'; key: string; chains: ChainSummary[] };
+/** Newest month first; each month a heading and rows of four. */
+function byMonth(chains: ChainSummary[]): MonthRow[] {
+  const groups = new Map<string, ChainSummary[]>();
+  for (const chain of [...chains].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
+    const date = new Date(chain.created_at);
+    const key = `${date.getFullYear()}-${date.getMonth()}`;
+    groups.set(key, [...(groups.get(key) ?? []), chain]);
+  }
+  const rows: MonthRow[] = [];
+  for (const [key, list] of groups) {
+    const label = new Date(list[0]!.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    rows.push({ kind: 'header', key: `h-${key}`, label });
+    for (let i = 0; i < list.length; i += 4) rows.push({ kind: 'row', key: `r-${key}-${i}`, chains: list.slice(i, i + 4) });
+  }
+  return rows;
+}
 
 function order(chains: ChainSummary[], me: string | undefined, mode: SortMode) {
   const recent = (a: ChainSummary, b: ChainSummary) => Date.parse(b.updated_at) - Date.parse(a.updated_at);
@@ -44,60 +70,85 @@ function order(chains: ChainSummary[], me: string | undefined, mode: SortMode) {
   return list.sort((a, b) => rank(a) - rank(b) || recent(a, b));
 }
 
-function Badge({ label, solid, light }: { label: string; solid?: boolean; light?: boolean }) {
-  // light: over the mesh card, where white text would vanish.
-  return (
-    <View style={[styles.badge, light && styles.badgeLight, solid && (light ? styles.badgeInk : styles.badgeSolid)]}>
-      <Text style={[styles.badgeText, light && styles.ink, solid && (light ? styles.badgeTextOnInk : styles.badgeTextSolid)]}>{label}</Text>
-    </View>
-  );
-}
-
 // Load a Thread's album before it is opened (on screen, or the moment a finger lands), so the
 // detail screen usually renders from cache with no spinner.
 const warmThread = (client: QueryClient, id: string) =>
   void client.prefetchQuery({ queryKey: ['chain', id], queryFn: () => getChain(id), staleTime: 20_000 }).catch(() => undefined);
 
-function ThreadCard({ chain, me, playing, width, onWarm }: { chain: ChainSummary; me: string | undefined; playing: boolean; width: number; onWarm: (id: string) => void }) {
-  // Yours to add (or you were passed it): first come, first served, so it goes on top.
-  const yourTurn = chain.status === 'active' && (summaryCanAdd(chain) || Boolean(chain.invited));
-  const left = chain.spots_left ?? Math.max(0, chain.target_count - chain.contribution_count);
+const isYourTurn = (chain: ChainSummary) => chain.status === 'active' && (summaryCanAdd(chain) || Boolean(chain.invited));
+const NO_PLAY: ReadonlySet<string> = new Set();
+
+const ThreadCard = memo(function ThreadCard({ chain, width, active, autoplay, onWarm }: {
+  chain: ChainSummary; width: number; active: boolean; autoplay: boolean; onWarm: (id: string) => void;
+}) {
+  // The album itself (posters, people). Cached and shared with the detail screen.
+  const detail = useQuery({ queryKey: ['chain', chain.id], queryFn: () => getChain(chain.id), staleTime: 30_000 });
+  useSeenVersion();
+  const clips = useMemo(() => detail.data?.contributions ?? [], [detail.data]);
+  const count = chain.contribution_count;
+  const yourTurn = isYourTurn(chain);
   const complete = chain.status === 'completed';
-  const date = new Date(chain.updated_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-  const label = complete ? 'COMPLETE' : yourTurn ? (left === 1 ? '1 SPOT LEFT' : 'ADD YOURS') : 'GROWING';
-  return (
-    <Pressable accessibilityRole="button"
-      accessibilityLabel={`${chain.title}. ${label.toLowerCase()}. ${chain.contribution_count} of ${chain.target_count} moments.`}
-      onPressIn={() => onWarm(chain.id)}
-      onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })}
-      style={({ pressed }) => [styles.card, { width, height: width * 1.25 }, pressed && styles.pressed]}>
-      {!chain.cover_url && <><LightMesh /><GlassCapsule clear radius={28} /></>}
-      {chain.cover_video_url && playing
-        ? <ClipPlayer uri={chain.cover_video_url} poster={chain.cover_url} posterPath={chain.cover_path ?? undefined} muted contentFit="cover" style={StyleSheet.absoluteFill} />
-        : chain.cover_url ? <Image source={imageSource(chain.cover_url, chain.cover_path ?? undefined)} cachePolicy="memory-disk" recyclingKey={chain.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
-      {chain.cover_url && <View style={styles.shade} />}
-      <View style={styles.top}>
-        <Badge solid={yourTurn} light={!chain.cover_url} label={label} />
-        {chain.cover_mode === 'loop' && <View style={styles.loop}><SymbolView name="infinity" tintColor="#FFFFFF" size={13} weight="semibold" /></View>}
+  const expired = chain.status === 'ended';
+  const fresh = !complete && hasNewMoments(chain.id, count);
+  const status = complete ? 'Complete' : expired ? 'Expired' : yourTurn ? 'Your turn' : fresh ? 'New moment' : count ? 'In progress' : 'Waiting';
+    const playing = useMemo(() => (active && autoplay ? playableIds(clips, MAX_AUTOPLAY) : NO_PLAY), [active, autoplay, clips]);
+  const open = () => router.push({ pathname: '/chains/[id]', params: { id: chain.id } });
+  const progressText = complete ? `${count} moments · Complete` : `${count} of ${chain.target_count} moments`;
+
+  const tag = yourTurn ? 'Your turn' : fresh ? 'New' : complete ? 'Complete' : null;
+  const small = `${dateLine(chain.created_at)}  ·  ${count}/${chain.target_count}`;
+  // The photos are the card: no box, no chrome, just text resting on the collage.
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${chain.title}. ${status}. ${progressText}.`}
+    onPressIn={() => onWarm(chain.id)} onPress={open} style={({ pressed }) => [{ width }, pressed && styles.pressed]}>
+    {count === 0 ? (
+      <View style={[styles.emptyAlbum, { height: width * 0.5 }]}>
+        <Text style={styles.emptySmall}>{small}</Text>
+        <Text numberOfLines={2} style={styles.emptyTitle2}>{chain.title}</Text>
+        <Text style={styles.emptySmall}>{yourTurn ? 'Add the first moment' : 'Waiting for the first moment'}</Text>
       </View>
-      {!chain.cover_url && (
-        <View style={styles.center}>
-          <Text style={[styles.bigCount, styles.ink]}>{chain.contribution_count}</Text>
-          <Text style={[styles.bigCaption, styles.inkMuted]}>{yourTurn ? 'Add the first moment' : 'Waiting for the first moment'}</Text>
+    ) : (
+      <View style={styles.album}>
+        {clips.length
+          ? <ThreadCollage clips={clips} width={width} playingIds={playing} accessibilityLabel={`${clips.length} moments`} />
+          : <View style={{ width, height: width * 0.62 }}>
+            {chain.cover_url ? <Image source={imageSource(chain.cover_url, chain.cover_path ?? undefined)} cachePolicy="memory-disk" recyclingKey={chain.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+          </View>}
+        <View pointerEvents="none" style={styles.shade} />
+        {tag && <Text pointerEvents="none" style={styles.tag}>{fresh && !yourTurn ? '● ' : ''}{tag}</Text>}
+        <View pointerEvents="none" style={styles.overlay}>
+          <Text numberOfLines={2} style={styles.overlayTitle}>{chain.title}</Text>
+          <Text style={styles.overlaySmall}>{small}</Text>
         </View>
-      )}
-      <View style={styles.bottom}>
-        <Text style={[styles.date, !chain.cover_url && styles.inkMuted]}>{date}</Text>
-        <Text numberOfLines={2} style={[styles.title, !chain.cover_url && styles.ink]}>{chain.title}</Text>
-        <View style={styles.progress}>
-          {Array.from({ length: chain.target_count }, (_, index) => (
-            <View key={index} style={[styles.tick, !chain.cover_url && styles.tickInk, index < chain.contribution_count && (chain.cover_url ? styles.tickOn : styles.tickInkOn)]} />
-          ))}
-        </View>
-        <Text style={[styles.meta, !chain.cover_url && styles.inkMuted]}>{chain.contribution_count} of {chain.target_count} moments</Text>
       </View>
-    </Pressable>
-  );
+    )}
+  </Pressable>;
+});
+
+function dateLine(value: string) {
+  const date = new Date(value);
+  return `${date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${date.toLocaleDateString(undefined, { weekday: 'long' })}`.toUpperCase();
+}
+
+/** Gallery view: every Thread as one square, like the Photos grid. Tap opens the album. */
+const GalleryTile = memo(function GalleryTile({ chain, size, onWarm }: { chain: ChainSummary; size: number; onWarm: (id: string) => void }) {
+  const yourTurn = isYourTurn(chain);
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${chain.title}, ${chain.contribution_count} of ${chain.target_count} moments`}
+    onPressIn={() => onWarm(chain.id)} onPress={() => router.push({ pathname: '/chains/[id]', params: { id: chain.id } })}
+    style={({ pressed }) => [{ width: size, height: size }, styles.galleryTile, pressed && styles.pressed]}>
+    {chain.cover_url
+      ? <Image source={imageSource(chain.cover_url, chain.cover_path ?? undefined)} cachePolicy="memory-disk" recyclingKey={chain.id} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+      : <Text numberOfLines={3} style={styles.galleryEmpty}>{chain.title}</Text>}
+    {chain.contribution_count > 1 && <Text style={styles.galleryCount}>{chain.contribution_count}</Text>}
+    {yourTurn && <View style={styles.galleryDot} />}
+  </Pressable>;
+});
+
+function FeedSkeleton({ width }: { width: number }) {
+  return <View style={{ gap: GAP }}>
+    {[0, 1].map((key) => <View key={key}>
+      <View style={[styles.skeleton, { width, height: width * 0.62 }]} />
+    </View>)}
+  </View>;
 }
 
 /** Moments: your living albums, big, one playing at a time (muted, visible, autoplay allowed). */
@@ -133,15 +184,37 @@ export function ThreadsFeed() {
     }
   };
   const queryClient = useQueryClient();
-  const [playingId, setPlayingId] = useState<string>();
-  const autoplay = useAutoplayAllowed();
+  // Playback coordinator: one card at a time (the most visible one), at most MAX_AUTOPLAY tiles in
+  // it, and only once scrolling has settled. Focus, background, Reduce Motion and the Autoplay
+  // setting are folded into useAutoplayAllowed. Every other tile is a cached poster.
+  const [activeId, setActiveId] = useState<string>();
+  const [settled, setSettled] = useState(true);
+  const [settleTimer, setSettleTimer] = useState<ReturnType<typeof setTimeout>>();
+  const autoplay = useAutoplayAllowed() && settled;
+  const scrollStarted = () => { clearTimeout(settleTimer); setSettled(false); };
+  const scrollStopped = () => { clearTimeout(settleTimer); setSettleTimer(setTimeout(() => setSettled(true), 300)); };
   const [refreshing, setRefreshing] = useState(false);
   // FlatList needs a stable callback; a lazy state initializer gives one without touching refs.
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ViewToken<ChainSummary>[] }) => {
     const visible = viewableItems.filter((item) => item.isViewable);
-    setPlayingId(visible[0]?.item.id);
+    setActiveId(visible[0]?.item.id);
     visible.slice(0, 2).forEach((item) => warmThread(queryClient, item.item.id));
   });
+  // Sort button: tap flips between albums and a Photos-style grid; long-press picks the order.
+  // Albums → Grid (every Thread, 3 across) → Months (Photos-style, grouped by month) → Albums.
+  const [view, setView] = useState<ThreadView>('albums');
+  useEffect(() => { void AsyncStorage.getItem(VIEW_KEY).then((value) => { if (VIEWS.includes(value as ThreadView)) setView(value as ThreadView); }).catch(() => undefined); }, []);
+  const nextView = VIEWS[(VIEWS.indexOf(view) + 1) % VIEWS.length]!;
+  const toggleGallery = () => {
+    setView(nextView);
+    void AsyncStorage.setItem(VIEW_KEY, nextView).catch(() => undefined);
+    track('threads_view_changed', { view: nextView });
+  };
+  const gallery = view !== 'albums';
+  const galleryTile = (Math.min(width, 560) - 4) / 3;
+  const monthTile = (Math.min(width, 560) - 6) / 4;
+  const monthRows = useMemo(() => byMonth(chains), [chains]);
+  const [onWarm] = useState(() => (id: string) => warmThread(queryClient, id));
   const refresh = () => {
     setRefreshing(true);
     void query.refetch().finally(() => setRefreshing(false));
@@ -153,82 +226,101 @@ export function ThreadsFeed() {
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <Text accessibilityRole="header" style={styles.heading}>threads</Text>
         <View style={styles.headerActions}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Sort threads, ${SORTS.find((item) => item.mode === sort)?.label}`} hitSlop={8}
-          onPress={openSort} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
-          <GlassCapsule interactive tintColor={INK_GLASS} />
-          <SymbolView name="arrow.up.arrow.down" tintColor="#FFFFFF" size={17} weight="semibold" />
+        <Pressable accessibilityRole="button" accessibilityLabel={`Show ${VIEW_LABEL[nextView]}`} accessibilityHint="Long-press to change the order" hitSlop={8}
+          onPress={toggleGallery} onLongPress={openSort} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+          <GlassCapsule interactive clear />
+          <SymbolView name={VIEW_ICON[nextView]} tintColor={INK} size={17} weight="semibold" />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Start a Thread" hitSlop={8}
           onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
-          <GlassCapsule interactive tintColor={INK_GLASS} />
-          <SymbolView name="plus" tintColor="#FFFFFF" size={18} weight="semibold" />
+          <GlassCapsule interactive clear />
+          <SymbolView name="plus" tintColor={INK} size={18} weight="semibold" />
         </Pressable>
         <ProfileCircle size={40} />
         </View>
       </View>
-      <FlatList
+      {view === 'months' ? <FlatList
+        key="months"
+        data={monthRows}
+        keyExtractor={(row) => row.key}
+        renderItem={({ item }) => item.kind === 'header'
+          ? <Text accessibilityRole="header" style={styles.monthHeader}>{item.label}</Text>
+          : <View style={styles.monthRow}>{item.chains.map((chain) => <GalleryTile key={chain.id} chain={chain} size={monthTile} onWarm={onWarm} />)}</View>}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
+        initialNumToRender={12}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={INK} />}
+      /> : gallery ? <FlatList
+        key="gallery"
+        data={chains}
+        numColumns={3}
+        keyExtractor={(chain) => chain.id}
+        renderItem={({ item }) => <GalleryTile chain={item} size={galleryTile} onWarm={onWarm} />}
+        columnWrapperStyle={{ gap: 2 }}
+        contentContainerStyle={{ gap: 2, paddingBottom: insets.bottom + 110 }}
+        initialNumToRender={18}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={INK} />}
+      /> : <FlatList
+        key="albums"
         data={chains}
         keyExtractor={(chain) => chain.id}
-        renderItem={({ item }) => <ThreadCard chain={item} me={me} width={cardWidth} playing={autoplay && item.id === playingId} onWarm={(id) => warmThread(queryClient, id)} />}
+        renderItem={({ item }) => <ThreadCard chain={item} width={cardWidth} active={item.id === activeId} autoplay={autoplay} onWarm={onWarm} />}
+        initialNumToRender={3}
+        windowSize={5}
+        maxToRenderPerBatch={3}
+        onScrollBeginDrag={scrollStarted}
+        onScrollEndDrag={scrollStopped}
+        onMomentumScrollBegin={scrollStarted}
+        onMomentumScrollEnd={scrollStopped}
         ItemSeparatorComponent={() => <View style={{ height: GAP }} />}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 110 }, !chains.length && styles.listEmpty]}
         onViewableItemsChanged={onViewable}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.text} />}
-        ListEmptyComponent={query.isLoading ? null : (
+        viewabilityConfig={{ itemVisiblePercentThreshold: 70 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={INK} />}
+        ListEmptyComponent={query.isLoading ? <FeedSkeleton width={cardWidth} /> : (
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>{query.isError ? 'Couldn’t load your Threads.' : 'No threads yet.'}</Text>
-            <Text style={styles.emptyCopy}>{query.isError ? 'Pull down to try again.' : 'Capture three seconds, pass it on, and watch your album grow.'}</Text>
+            <Text style={styles.emptyTitle}>{query.isError ? 'Couldn’t load your Threads.' : 'Your stories start here.'}</Text>
+            <Text style={styles.emptyCopy}>{query.isError ? 'Pull down to try again.' : 'Different lives. One story. Three seconds each.'}</Text>
             {!query.isError && (
               <Pressable accessibilityRole="button" onPress={() => router.push('/chains/new')} style={({ pressed }) => [styles.emptyButton, pressed && styles.pressed]}>
-                <GlassCapsule interactive tintColor={INK_GLASS} />
-                <Text style={styles.emptyButtonText}>Start a thread</Text>
+                <Text style={styles.emptyButtonText}>Start a Thread</Text>
               </Pressable>
             )}
           </View>
         )}
-      />
+      />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.canvas },
-  header: { paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  heading: { color: colors.text, fontSize: 34, fontWeight: '800', letterSpacing: -1.4 },
+  header: { paddingHorizontal: 20, paddingBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heading: { color: INK, fontSize: 34, fontWeight: '800', letterSpacing: -1.4 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   add: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 16, paddingTop: 4, alignItems: 'center' },
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
-  card: { borderRadius: 28, overflow: 'hidden', backgroundColor: colors.raised, borderCurve: 'continuous' },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
-  shade: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.25) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%)' },
-  top: { position: 'absolute', top: 16, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
-  loop: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#00000047', alignItems: 'center', justifyContent: 'center' },
-  bigCaption: { color: '#FFFFFFD0', fontSize: 14, fontWeight: '600' },
-  date: { color: '#FFFFFFCC', fontSize: 13, fontWeight: '600' },
-  progress: { flexDirection: 'row', gap: 4, marginTop: 8 },
-  tick: { flex: 1, height: 2, borderRadius: 1, backgroundColor: '#FFFFFF40' },
-  tickOn: { backgroundColor: '#FFFFFF' },
-  badge: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: '#FFFFFF2E' },
-  badgeLight: { backgroundColor: '#17171714' },
-  badgeInk: { backgroundColor: colors.text },
-  badgeTextOnInk: { color: '#FFFFFF' },
-  ink: { color: colors.text },
-  inkMuted: { color: colors.secondary },
-  tickInk: { backgroundColor: '#17171726' },
-  tickInkOn: { backgroundColor: colors.text },
-  badgeSolid: { backgroundColor: '#FFFFFF' },
-  badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
-  badgeTextSolid: { color: '#000000' },
-  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  bigCount: { color: '#FFFFFF', fontSize: 96, fontWeight: '800', letterSpacing: -4, fontVariant: ['tabular-nums'] },
-  bottom: { position: 'absolute', left: 20, right: 20, bottom: 20, gap: 4 },
-  title: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.9, lineHeight: 31 },
-  meta: { color: '#FFFFFFCC', fontSize: 14, fontWeight: '600' },
+  pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  album: { borderRadius: 14, overflow: 'hidden', borderCurve: 'continuous' },
+  shade: { ...StyleSheet.absoluteFill, experimental_backgroundImage: 'linear-gradient(to bottom, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.5) 100%)' },
+  tag: { position: 'absolute', top: 12, left: 14, color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.4, textShadowColor: '#00000066', textShadowRadius: 6 },
+  overlay: { position: 'absolute', left: 14, right: 14, bottom: 12, gap: 3 },
+  overlayTitle: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', letterSpacing: -0.6, textShadowColor: '#00000059', textShadowRadius: 8 },
+  overlaySmall: { color: '#FFFFFFD9', fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textShadowColor: '#00000059', textShadowRadius: 6 },
+  emptyAlbum: { borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: '#FFFFFF4D', padding: 16, justifyContent: 'flex-end', gap: 4 },
+  emptyTitle2: { color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.6 },
+  emptySmall: { color: colors.secondary, fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
+  skeleton: { borderRadius: 14, backgroundColor: '#FFFFFF0F' },
+  monthHeader: { color: INK, fontSize: 20, fontWeight: '800', letterSpacing: -0.5, paddingHorizontal: 16, paddingTop: 18, paddingBottom: 8 },
+  monthRow: { flexDirection: 'row', gap: 2, marginBottom: 2 },
+  galleryTile: { backgroundColor: '#FFFFFF14', overflow: 'hidden', justifyContent: 'flex-end' },
+  galleryEmpty: { color: INK, fontSize: 12, fontWeight: '700', padding: 8 },
+  galleryCount: { position: 'absolute', right: 6, bottom: 5, color: '#FFFFFF', fontSize: 12, fontWeight: '800', textShadowColor: '#00000080', textShadowRadius: 4 },
+  galleryDot: { position: 'absolute', top: 7, right: 7, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#00000033' },
   empty: { alignItems: 'center', paddingHorizontal: 28, gap: 10 },
-  emptyTitle: { color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -1 },
-  emptyCopy: { color: colors.secondary, fontSize: 16, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
-  emptyButton: { marginTop: 14, height: 50, paddingHorizontal: 26, borderRadius: 25, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  emptyButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  emptyTitle: { color: INK, fontSize: 28, fontWeight: '800', letterSpacing: -1 },
+  emptyCopy: { color: INK_SOFT, fontSize: 16, lineHeight: 22, textAlign: 'center', maxWidth: 300 },
+  emptyButton: { marginTop: 14, height: 50, paddingHorizontal: 26, borderRadius: 25, backgroundColor: INK, alignItems: 'center', justifyContent: 'center' },
+  emptyButtonText: { color: colors.canvas, fontSize: 16, fontWeight: '700' },
 });

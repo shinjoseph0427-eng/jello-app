@@ -121,6 +121,7 @@ export default function ProfileScreen() {
         ]} />
         <Group title="Preferences" rows={[
           { label: 'Notifications', icon: 'bell.fill', tint: '#FF3B30', onPress: go('/settings/notifications') },
+          { label: 'Permissions', icon: 'lock.shield.fill', tint: '#FF9F0A', onPress: go('/settings/permissions') },
           { label: 'Privacy and safety', icon: 'checkmark.shield.fill', tint: '#34C759', onPress: go('/settings/privacy') },
         ]} />
         <Group title="Resources" rows={[

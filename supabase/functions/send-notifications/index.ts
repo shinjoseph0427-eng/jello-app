@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const claimable = ['pending', 'failed', 'processing'];
-  const { data: rows, error } = await admin.from('notification_outbox').select('id,recipient_id,title,body,data,attempts')
+  const { data: rows, error } = await admin.from('notification_outbox').select('id,recipient_id,event_type,entity_id,title,body,data,attempts')
     .eq('actor_id', callerId).in('status', claimable).lt('attempts', 6)
     .lte('available_at', new Date().toISOString()).order('created_at').limit(50);
   if (error) return Response.json({ error: error.message }, { status: 500, headers: cors });
@@ -66,8 +66,20 @@ Deno.serve(async (request: Request) => {
       .update(changes).eq('id', row.id).eq('status', 'processing').eq('available_at', leaseUntil);
     const recipientTokens = tokenMap.get(row.recipient_id) ?? [];
     if (!recipientTokens.length) { await finish({ status: 'sent', processed_at: new Date().toISOString(), last_error: 'No enabled device token' }); continue; }
+    // A busy Thread buzzes once per 10 minutes: later "grew" updates still land in the inbox.
+    if (row.event_type === 'chain_grew' && row.entity_id) {
+      const { count: recent } = await admin.from('notification_outbox').select('id', { count: 'exact', head: true })
+        .eq('recipient_id', row.recipient_id).eq('entity_id', row.entity_id).eq('status', 'sent').is('last_error', null)
+        .in('event_type', ['chain_grew', 'chain_turn', 'chain_invite']).gte('processed_at', new Date(now - 10 * 60_000).toISOString());
+      if (recent) { await finish({ status: 'sent', processed_at: new Date().toISOString(), last_error: 'Grouped with a recent push' }); continue; }
+    }
+    const { count: unread } = await admin.from('notification_inbox').select('id', { count: 'exact', head: true })
+      .eq('recipient_id', row.recipient_id).is('read_at', null).is('dismissed_at', null);
+    // Invitations expire in 24 h; other updates are stale after a day too.
+    const message = { title: row.title, body: row.body, data: row.data, sound: 'default', priority: 'high', ttl: 86_400,
+      channelId: 'moments', ...(typeof unread === 'number' ? { badge: unread } : {}) };
     try {
-      const response = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000), body: JSON.stringify(recipientTokens.map((to) => ({ to, title: row.title, body: row.body, data: row.data, sound: 'default', priority: 'high' }))) });
+      const response = await fetch('https://exp.host/--/api/v2/push/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000), body: JSON.stringify(recipientTokens.map((to) => ({ to, ...message }))) });
       if (!response.ok) throw new Error(`Expo Push returned ${response.status}`);
       const payload = await response.json() as { data?: ExpoTicket[] };
       let accepted = 0;
