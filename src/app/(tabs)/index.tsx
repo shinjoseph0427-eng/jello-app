@@ -158,7 +158,6 @@ export default function CameraScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [sameMoment, setSameMoment] = useState(false);
-  const [chainExportAllowed, setChainExportAllowed] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -379,7 +378,7 @@ export default function CameraScreen() {
         : replyTo
           ? { replyTo }
           : chainId
-            ? { chainId, chainExportAllowed, chainCaptureMode: captured.mode }
+            ? { chainId, chainExportAllowed: true, chainCaptureMode: captured.mode }
           : {
               groupIds: selectedGroupIds,
               together: selectedIds.length ? { friendIds: selectedIds, kind: sameMoment ? 'same_moment' : 'together' } : undefined,
@@ -392,7 +391,6 @@ export default function CameraScreen() {
       setSelectedIds([]);
       setSelectedGroupIds([]);
       setSameMoment(false);
-      setChainExportAllowed(true);
       setPickerOpen(false);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
       if (contributeTo) {
@@ -477,10 +475,6 @@ export default function CameraScreen() {
               ) : null}
             </View>
             {targetLabel && <View pointerEvents="none" style={styles.targetChip}><Text style={styles.targetChipText}>{targetLabel}</Text></View>}
-            {chainId && captured && <View style={styles.chainConsent}>
-              <View style={styles.chainConsentCopy}><Text style={styles.chainConsentTitle}>Include in saved Thread</Text><Text style={styles.chainConsentText}>Allow this clip in videos participants save or share outside jello.</Text></View>
-              <Switch value={chainExportAllowed} onValueChange={setChainExportAllowed} accessibilityLabel="Allow this clip in saved or shared Thread videos" />
-            </View>}
             {!captured && <Animated.View pointerEvents="none" style={[styles.zoomLabel, zoomLabelStyle]}>
               <Text accessibilityLiveRegion="polite" style={styles.zoomLabelText}>{zoomLabel}</Text>
             </Animated.View>}
@@ -708,10 +702,6 @@ const styles = StyleSheet.create({
   headerLabel: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', fontFamily: Platform.OS === 'ios' ? 'ui-rounded' : undefined },
   targetChip: { position: 'absolute', top: 128, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, backgroundColor: '#19191DCC' },
   targetChipText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700', fontFamily: roundedLabelFont },
-  chainConsent: { position: 'absolute', left: space.lg, right: space.lg, top: 150, minHeight: 74, padding: 12, borderRadius: 18, backgroundColor: '#111114E8', flexDirection: 'row', alignItems: 'center', gap: 12 },
-  chainConsentCopy: { flex: 1 },
-  chainConsentTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  chainConsentText: { color: '#B5B5BA', fontSize: 12, lineHeight: 16, marginTop: 2 },
   mutedNote: { position: 'absolute', bottom: 172, alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: '#19191DCC' },
   mutedNoteText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   coachAboveShutter: { bottom: 230 },

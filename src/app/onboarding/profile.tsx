@@ -162,6 +162,13 @@ export default function ProfileOnboardingScreen() {
               <Text style={styles.help}>3–24 characters · letters, numbers, and underscores</Text>
             </View>
           </View>
+          {!editing && (
+            // Asked once here so Threads never interrupt with consent prompts later.
+            <Text style={styles.consent}>
+              By continuing, you agree that in a Thread everyone who joins, including people you may not know, can watch your clips,
+              and that your clips can appear in Thread videos participants save or share. Long-press any of your clips to change that.
+            </Text>
+          )}
           <Pressable
             accessibilityRole="button"
             disabled={!valid || busy}
@@ -276,6 +283,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   help: { color: colors.text, fontSize: 13 },
+  consent: { color: colors.secondary, fontSize: 12, lineHeight: 17, marginBottom: 12 },
   button: {
     height: 56,
     borderRadius: radius.pill,

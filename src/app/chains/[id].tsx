@@ -180,11 +180,6 @@ export default function ChainDetailScreen() {
           <EditorialTitle size="title">{data.title}</EditorialTitle>
           <Body muted>{instruction}</Body>
           <Text style={styles.acceptCount}>{data.contribution_count} of {data.target_count} moments</Text>
-          <View style={styles.terms}>
-            <Text style={styles.termsLine}>• Everyone in this Thread can watch every moment, including yours.</Text>
-            <Text style={styles.termsLine}>• People who join later may be people you don’t know.</Text>
-            <Text style={styles.termsLine}>• It stays private to the Thread. You choose whether your clip can be saved outside jello.</Text>
-          </View>
         </View>
         <View style={styles.footer}>
           <PrimaryButton label="Join and watch" icon="arrow.right" busy={busy} onPress={() => void accept()} />
@@ -434,8 +429,6 @@ const styles = StyleSheet.create({
   emptyName: { ...type.caption, color: tertiaryText },
   acceptBody: { paddingHorizontal: space.lg, paddingTop: space.lg, gap: 12, width: '100%', maxWidth: 560, alignSelf: 'center' },
   acceptCount: { ...type.headline, color: colors.text, marginTop: 12 },
-  terms: { marginTop: 18, gap: 10 },
-  termsLine: { ...type.body, color: colors.secondary },
   footnote: { ...type.caption, color: tertiaryText, marginTop: 6 },
   people: { marginTop: 12, marginBottom: 18 },
   peopleTitle: { ...type.headline, color: colors.text, marginBottom: 4 },

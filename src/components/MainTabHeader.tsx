@@ -35,10 +35,13 @@ export function ProfileCircle({ size }: { size?: number } = {}) {
   });
   return <Pressable accessibilityRole="button" accessibilityLabel="Open profile"
       onPress={() => router.push('/profile')} style={[styles.target, size ? { width: size, height: size } : undefined]}>
+      {/* One shape: a clear-glass circle. A photo, when there is one, fills it edge to edge. */}
       <View style={[styles.avatar, size ? { width: size, height: size, borderRadius: size / 2 } : undefined]}>
-        <GlassCapsule interactive clear />
         {avatar ? <Image source={avatar} style={StyleSheet.absoluteFill} contentFit="cover" />
-          : <Text style={styles.initial}>{profile?.display_name?.trim()[0]?.toUpperCase() || 'J'}</Text>}
+          : <>
+            <GlassCapsule clear />
+            <Text style={styles.initial}>{profile?.display_name?.trim()[0]?.toUpperCase() || 'J'}</Text>
+          </>}
       </View>
     </Pressable>;
 }
