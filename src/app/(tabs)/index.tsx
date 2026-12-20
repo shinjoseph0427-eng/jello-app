@@ -97,7 +97,8 @@ function ClipPreview({ uri, muted }: { uri: string; muted: boolean }) {
   useEffect(() => {
     setPlayerMuted(player, muted);
   }, [muted, player]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />;
+  // Same framing as the live camera (fills the frame), so the preview looks exactly like what you shot.
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
 }
 
 type CaptureMode = 'video' | 'loop';
@@ -193,7 +194,6 @@ export default function CameraScreen() {
       listFriends().then(setFriends).catch(() => setFriends([]));
     }, []),
   );
-  const selected = useMemo(() => friends.filter((friend) => selectedIds.includes(friend.id)), [friends, selectedIds]);
   const filtered = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
     return value
@@ -514,30 +514,13 @@ export default function CameraScreen() {
           paddingBottom: Math.max(insets.bottom, space.md) + 72,
         }]}>
           {captured ? (
-            <>
-              {directTarget ? <View style={styles.recipientPill} /> : (
-                <Pressable accessibilityRole="button" accessibilityLabel="Choose recipients" onPress={openPicker} style={styles.recipientPill}>
-                  <GlassControl>
-                    <View style={styles.recipientContent}>
-                      {selected.slice(0, 3).map((person, index) => (
-                        <View key={person.id} style={[styles.miniAvatar, index > 0 && styles.avatarOverlap]}>
-                          <Text style={styles.miniAvatarText}>{person.display_name[0]?.toUpperCase()}</Text>
-                        </View>
-                      ))}
-                      <Text style={styles.recipientLabel}>{recipientCount ? `${recipientCount} selected` : 'Send to'}</Text>
-                    </View>
-                  </GlassControl>
-                </Pressable>
-              )}
-              <Pressable accessibilityRole="button" disabled={busy}
-                accessibilityLabel={directTarget ? 'Send clip' : recipientCount ? `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}` : 'Choose friends'}
-                onPress={() => void send()} style={[styles.sendControl, busy && styles.disabled]}>
-                <GlassControl tint={directTarget || recipientCount ? '#FFFFFFD9' : undefined}>
-                  <SymbolView name={directTarget || recipientCount ? 'arrow.up' : 'person.badge.plus'}
-                    tintColor={directTarget || recipientCount ? '#000000' : '#FFFFFF'} size={24} />
-                </GlassControl>
-              </Pressable>
-            </>
+            <Pressable accessibilityRole="button" disabled={busy}
+              accessibilityLabel={directTarget ? 'Send clip' : recipientCount ? `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}` : 'Send, choose who gets it'}
+              onPress={() => void send()} style={[styles.sendControl, busy && styles.disabled]}>
+              <GlassControl tint="#FFFFFFE6">
+                <SymbolView name="arrow.up" tintColor="#000000" size={30} weight="semibold" />
+              </GlassControl>
+            </Pressable>
           ) : (
             <>
               <Pressable accessibilityRole="button" accessibilityLabel="Choose a video from your library"
@@ -759,13 +742,7 @@ const styles = StyleSheet.create({
   shutterInner: { width: RING_SIZE - 22, height: RING_SIZE - 22, borderRadius: HALF, backgroundColor: '#FFFFFF' },
   shutterRecording: { width: 32, height: 32, borderRadius: 8, backgroundColor: '#FF3B30' },
   disabled: { opacity: 0.38 },
-  recipientPill: { height: 52, flex: 1, borderRadius: 26, overflow: 'hidden' },
-  recipientContent: { flex: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center' },
-  recipientLabel: { color: '#FFFFFF', fontSize: 15, fontFamily: roundedLabelFont, marginLeft: 10 },
-  miniAvatar: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#3A3A3C', borderWidth: 2, borderColor: '#171719', alignItems: 'center', justifyContent: 'center' },
-  avatarOverlap: { marginLeft: -9 },
-  miniAvatarText: { color: '#FFFFFF', fontSize: 12, fontFamily: roundedLabelFont },
-  sendControl: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden' },
+  sendControl: { width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, overflow: 'hidden' },
   scrim: { flex: 1, backgroundColor: '#00000066' },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0, height: '72%', backgroundColor: colors.surface,
