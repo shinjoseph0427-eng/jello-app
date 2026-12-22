@@ -39,7 +39,7 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "Jello - Threads",
+      "name": "Jello Thread",
       "shortName": "Jello",
       "description": "How far can 3 seconds go? Record. Pass. Reveal."
     },
