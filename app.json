@@ -2,7 +2,7 @@
   "expo": {
     "name": "Jello",
     "slug": "jello-two-sides",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/jello-thread-icon-1024.png",
     "scheme": "jello",
