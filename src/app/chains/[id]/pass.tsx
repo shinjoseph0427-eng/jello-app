@@ -102,6 +102,17 @@ export default function PassThreadScreen() {
               </View>
             )}
             ListEmptyComponent={full || cap === 0 ? null : friends.isLoading ? <ActivityIndicator color={colors.text} />
+              : (friends.data ?? []).length === 0 ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Find friends" disabled={Boolean(busy)}
+                  onPress={() => router.push('/friend-discovery')} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                  <View style={styles.linkIcon}><SymbolView name="person.badge.plus" tintColor="#171717" size={16} /></View>
+                  <View style={styles.copy}>
+                    <Text style={styles.name}>Find friends</Text>
+                    <Text style={styles.handle}>No friends on Jello yet</Text>
+                  </View>
+                  <SymbolView name="chevron.right" tintColor={colors.text} size={14} />
+                </Pressable>
+              )
               : <Body muted>Everyone you know is already in this Thread. Send a link to someone new.</Body>}
             renderItem={({ item }) => {
               const checked = picked.includes(item.id);

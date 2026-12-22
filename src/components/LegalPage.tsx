@@ -1,4 +1,6 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SettingsAction } from './SettingsAction';
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors } from '@/theme/tokens';
 import { AmbientBackground } from './AmbientBackground';
@@ -16,10 +18,18 @@ export function LegalPage({
   summary: string;
   sections: Section[];
 }) {
+  const insets = useSafeAreaInsets();
+  const native = Platform.OS !== 'web';
   return (
     <View style={styles.page}>
     <AmbientBackground />
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.shell}>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.shell, native && { paddingTop: insets.top }]}>
+      {native && (
+        <View style={styles.back}>
+          <SettingsAction label="Back" icon="chevron.left"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </View>
+      )}
       <View style={styles.nav}>
         <Link href="/" accessibilityLabel="Jello home" style={styles.brand}>
           JELLO
@@ -88,6 +98,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 72,
   },
+  back: { minHeight: 56, justifyContent: 'center', alignItems: 'flex-start' },
   nav: {
     minHeight: 76,
     flexDirection: 'row',

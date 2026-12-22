@@ -1,5 +1,5 @@
 import { Button, Form, Host, Section, Text, Toggle, VStack } from '@expo/ui/swift-ui';
-import { buttonStyle, disabled, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { buttonStyle, disabled, foregroundStyle, scrollContentBackground } from '@expo/ui/swift-ui/modifiers';
 import type { NotificationCategory } from '@/features/clips/api';
 
 type Props = {
@@ -29,7 +29,7 @@ function ToggleLabel({ title, note }: { title: string; note: string }) {
 export function NativeNotificationForm(props: Props) {
   const permissionOn = props.status === 'granted';
   return <Host seedColor="#FFFFFF" style={{ flex: 1 }} useViewportSizeMeasurement>
-    <Form>
+    <Form modifiers={[scrollContentBackground('hidden')]}>
       <Section title="System">
         <Toggle
           isOn={permissionOn}
